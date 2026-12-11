@@ -7,8 +7,11 @@
 - Connecting or disconnecting during a fire follows the same rules as the
   engine's signals.
 
-It is the signal inside [Celer](https://gitlab.com/adiont/iterum/celer),
-published on its own so other libraries can share it.
+It is the signal inside [Celer](https://gitlab.com/adiont/iterum/celer) and
+[Indicare](https://gitlab.com/adiont/iterum/indicare), published on its own so
+other libraries can share it.
+
+Release: [v0.1.0](https://gitlab.com/adiont/iterum/nuntiare/-/releases/v0.1.0)
 
 ```lua
 local Nuntiare = require(ReplicatedStorage.Nuntiare)
@@ -40,17 +43,20 @@ connection:Disconnect()
 
 ## Install
 
-Releases will be published on
-[GitLab Releases](https://gitlab.com/adiont/iterum/nuntiare/-/releases). Until
-the first one, build it (the tools are pinned in `rokit.toml`):
+Download one of these from
+[GitLab Releases](https://gitlab.com/adiont/iterum/nuntiare/-/releases):
+- `Nuntiare.rbxm`: minified, with `--!native` and the Luau types kept.
+- `Nuntiare-source.rbxm`: readable source.
+
+Put it in `ReplicatedStorage` (or anywhere both sides can require it) under the
+name `Nuntiare`.
+
+Or build from source. The tools are pinned in `rokit.toml`:
 
 ```sh
 rokit install
-lune run tools/verify.luau   # checks everything, then writes build/Nuntiare.rbxm
+lune run tools/verify.luau   # checks everything, then writes both models to build/
 ```
-
-Put `Nuntiare.rbxm` in `ReplicatedStorage` (or anywhere both sides can
-require it). `build/Nuntiare-source.rbxm` is the same module, unminified.
 
 A library that ships Nuntiare inside itself should vendor `src/init.luau`
 unmodified and check its hash, as Celer does, so that fixes are made here.

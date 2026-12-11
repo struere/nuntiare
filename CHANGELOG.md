@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-10)
 
 First release, extracted from Celer's working tree on 2026-12-10 (on top of
 Celer `52ecaab`).
