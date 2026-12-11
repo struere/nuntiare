@@ -1,11 +1,14 @@
 # Nuntiare
 
 *Nuntiare*, Latin "to announce". A signal for Roblox that behaves like an
-`RBXScriptSignal`: every listener runs on its own thread, `Fire` follows the
-place's `SignalBehavior` the way `BindableEvent:Fire` does, and connecting or
-disconnecting during a fire has the same rules as the engine's signals. It is
-the signal inside [Celer](https://gitlab.com/adiont/iterum/celer), published on
-its own so other libraries can share it.
+`RBXScriptSignal`:
+- Every listener runs on its own thread.
+- `Fire` follows the place's `SignalBehavior` the way `BindableEvent:Fire` does.
+- Connecting or disconnecting during a fire follows the same rules as the
+  engine's signals.
+
+It is the signal inside [Celer](https://gitlab.com/adiont/iterum/celer),
+published on its own so other libraries can share it.
 
 ```lua
 local Nuntiare = require(ReplicatedStorage.Nuntiare)
@@ -18,24 +21,61 @@ Changed:Fire("health", 100)
 connection:Disconnect()
 ```
 
+## Why Nuntiare
+
+- **It keeps the engine's timing.** A `BindableEvent` does too, but it costs an
+  Instance and copies its arguments: tables arrive as copies, without their
+  metatables. Signal modules such as GoodSignal pass arguments as they are, but
+  start listeners as soon as `Fire` is called, even in a place set to
+  `Deferred`. Code then behaves differently depending on whether a signal is
+  the engine's or a module's. Nuntiare passes arguments as they are and keeps
+  the engine's timing. `FireImmediate` is there for when you need the other.
+- **Listeners keep running after the script that started them is destroyed.**
+  A library's connections and timers can outlive the script that first
+  required it (see `runOwned`).
+- **A listener that yields or errors affects nothing else.** It doesn't delay
+  other listeners or later fires, and it doesn't stop the fire.
+- **It is fully typed.** `Nuntiare.Signal<T...>` checks what you fire and what
+  your listeners take.
+
+## Install
+
+Releases will be published on
+[GitLab Releases](https://gitlab.com/adiont/iterum/nuntiare/-/releases). Until
+the first one, build it (the tools are pinned in `rokit.toml`):
+
+```sh
+rokit install
+lune run tools/verify.luau   # checks everything, then writes build/Nuntiare.rbxm
+```
+
+Put `Nuntiare.rbxm` in `ReplicatedStorage` (or anywhere both sides can
+require it). `build/Nuntiare-source.rbxm` is the same module, unminified.
+
+A library that ships Nuntiare inside itself should vendor `src/init.luau`
+unmodified and check its hash, as Celer does, so that fixes are made here.
+
 ## Behaviour
 
-- **Every listener runs on its own thread.** A listener that yields holds up
-  neither the firing thread, the other listeners nor later fires. One that
-  errors is warned with a traceback (`Signal listener error:`) and skips
-  nothing. Threads are pooled: a listener that returns without yielding costs no
-  new coroutine.
-- **`Fire` is timed like `BindableEvent:Fire`.** Under `Immediate` listeners
-  start before `Fire` returns; under `Deferred` they start at the next
-  resumption point. The module finds out which by firing a real
-  `BindableEvent` once, so it is right for `Default` and `AncestryDeferred` too.
-- **`FireImmediate` starts listeners now** whatever the place's behaviour. Use
-  it when passing on a call the engine has already delivered (from a
-  `RemoteEvent`, `UserInputService` or other engine listener), so a deferred
-  place does not defer it a second time.
+- **Every listener runs on its own thread.**
+  - A listener that yields holds up neither the firing thread, the other
+    listeners nor later fires.
+  - One that errors is warned with a traceback (`Signal listener error:`), and
+    no listener is skipped.
+  - Threads are pooled: a listener that returns without yielding costs no new
+    coroutine.
+- **`Fire` is timed like `BindableEvent:Fire`.**
+  - Under `Immediate`, listeners start before `Fire` returns.
+  - Under `Deferred`, they start at the next resumption point.
+  - The module finds out which by firing a real `BindableEvent` once, so it is
+    also right for `Default` and `AncestryDeferred`.
+- **`FireImmediate` starts listeners now**, whatever the place's behaviour. Use
+  it to pass on a call the engine has already delivered (from a `RemoteEvent`,
+  `UserInputService` or other engine listener), so that a deferred place does
+  not defer it a second time.
 - **Dispatch rules**, kept across nested fires and yielding listeners:
-  - A fire runs, in connection order, the listeners connected when it started.
-    One connected during it first runs in a later fire.
+  - A fire runs, in connection order, the listeners that were connected when it
+    started. One connected during it first runs on a later fire.
   - A listener disconnected before its turn (or, when deferred, before
     delivery) is skipped.
   - A `Once` or `Wait` listener is disconnected before its callback starts, so
@@ -44,9 +84,9 @@ connection:Disconnect()
   - A disconnected connection holds no callback, signal or neighbour.
 - **Threads that outlive the script that started them.** Roblox ties a
   coroutine, and the connections and timers made on it, to the script whose
-  thread created it; when that script is destroyed they stop. Listener workers
-  are created on a thread this module owns, and `runOwned` lets a library make
-  its own long-lived connections and timers there too.
+  thread created it. When that script is destroyed, they stop. Nuntiare creates
+  its listener threads on a thread the module owns. `runOwned` lets a library
+  make its own long-lived connections and timers there too.
 
 ## API
 
@@ -62,30 +102,50 @@ connection:Disconnect()
 | `signal:DisconnectAll()` | Disconnects every listener. |
 | `connection.Connected` | Whether the connection will still be called. |
 | `connection:Disconnect()` | Disconnects; calling it again does nothing. |
-| `Nuntiare.runOwned(job, a, b, c)` | Runs `job(a, b, c)` on the module's own thread and returns its first result (a job may return nothing), so connections and timers it makes are not tied to the caller's script. `job` must not yield. |
+| `Nuntiare.runOwned(job, a, b, c)` | Runs `job(a, b, c)` on the module's own thread and returns its first result (a job may return nothing), so the connections and timers it makes are not tied to the caller's script. `job` must not yield. |
 
 Members starting with `_` are for libraries built on Nuntiare (Celer reads
 them) and may change in any release.
 
-## Using it
+## Examples
 
-Copy `build/Nuntiare.rbxm` from a release build (or `src/`) into your project.
-A library that ships Nuntiare inside itself should vendor `src/init.luau`
-unmodified and check its hash, as Celer does, so fixes are made here.
+Pass on an engine event without deferring it twice:
+
+```lua
+local Received = Nuntiare.new() :: Nuntiare.Signal<Player, string>
+
+remote.OnServerEvent:Connect(function(player, message)
+	-- The engine has already timed this call; Fire would defer it again in a
+	-- deferred place.
+	Received:FireImmediate(player, message)
+end)
+```
+
+Make a library's connections independent of whichever script required it
+first:
+
+```lua
+Nuntiare.runOwned(function()
+	RunService.Heartbeat:Connect(step)
+	Players.PlayerRemoving:Connect(forget)
+end)
+```
 
 ## Development
 
-The tools are pinned in `rokit.toml` (`rokit install`). The release check, the
-same command CI runs:
+The tools are pinned in `rokit.toml` (`rokit install`). The release check is
+the same command CI runs:
 
 ```sh
 lune run tools/verify.luau
 ```
 
-It runs the tool and source specs, type-checks `tests/Types/valid.luau` and
-`invalid.luau` with luau-lsp, minifies with Darklua, builds both models with
-Argon, checks them module by module against the source and runs every spec
-again against the minified source.
+It does the following:
+- Runs the tool and source specs.
+- Type-checks `tests/Types/valid.luau` and `invalid.luau` with luau-lsp.
+- Minifies with Darklua and builds both models with Argon.
+- Checks the models module by module against the source.
+- Runs every spec again against the minified source.
 
 ## Licence
 
