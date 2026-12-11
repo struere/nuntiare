@@ -62,7 +62,7 @@ connection:Disconnect()
 | `signal:DisconnectAll()` | Disconnects every listener. |
 | `connection.Connected` | Whether the connection will still be called. |
 | `connection:Disconnect()` | Disconnects; calling it again does nothing. |
-| `Nuntiare.runOwned(job, a, b, c)` | Runs `job(a, b, c)` on the module's own thread and returns its one result, so connections and timers it makes are not tied to the caller's script. `job` must not yield. |
+| `Nuntiare.runOwned(job, a, b, c)` | Runs `job(a, b, c)` on the module's own thread and returns its first result (a job may return nothing), so connections and timers it makes are not tied to the caller's script. `job` must not yield. |
 
 Members starting with `_` are for libraries built on Nuntiare (Celer reads
 them) and may change in any release.

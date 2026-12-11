@@ -405,10 +405,10 @@ export type Signal<T...> = {
 
 export type Nuntiare = {
 	new: <T...>() -> Signal<T...>,
-	runOwned: (job: (any, any, any) -> any, a: any?, b: any?, c: any?) -> any,
+	runOwned: (job: (any, any, any) -> ...any, a: any?, b: any?, c: any?) -> any,
 	_deliver: (self: any, ...any) -> (),
 	_spawn: (fn: (...any) -> (), ...any) -> (),
-	_runOwned: (job: (any, any, any) -> any, a: any?, b: any?, c: any?) -> any,
+	_runOwned: (job: (any, any, any) -> ...any, a: any?, b: any?, c: any?) -> any,
 	_errorHandler: (err: any) -> string,
 	_warnFn: (...any) -> (),
 	_setFireBehavior: (behavior: string?) -> (),

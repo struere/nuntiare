@@ -31,5 +31,9 @@ local owned = Nuntiare.runOwned(function(a, b)
 	return a + b
 end, 1, 2)
 print(owned)
+-- A job may return nothing, as one that only connects listeners does.
+Nuntiare.runOwned(function()
+	Changed:Connect(print)
+end)
 
 return Changed
