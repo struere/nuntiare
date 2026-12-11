@@ -1,0 +1,17 @@
+# Build output
+/build/
+*.rbxm
+*.rbxl
+*.rbxl.lock
+
+# Darklua temporary files
+*.darklua
+*.darklua.tmp
+
+# Wally
+/Packages/
+/wally.lock
+
+# Python
+__pycache__/
+
