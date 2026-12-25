@@ -26,6 +26,7 @@ local connected: boolean = connection.Connected
 print(connected)
 connection:Disconnect()
 Changed:DisconnectAll()
+Changed:Destroy()
 
 local owned = Nuntiare.runOwned(function(a, b)
 	return a + b

@@ -106,6 +106,7 @@ unmodified and check its hash, as Celer does, so that fixes are made here.
 | `signal:Fire(...)` | Fires, timed by the place's `SignalBehavior`. |
 | `signal:FireImmediate(...)` | Fires and starts every listener before returning. |
 | `signal:DisconnectAll()` | Disconnects every listener. |
+| `signal:Destroy()` | Alias for `DisconnectAll()` (for cleanup libraries such as Maid, Janitor, Trove, etc.). |
 | `connection.Connected` | Whether the connection will still be called. |
 | `connection:Disconnect()` | Disconnects; calling it again does nothing. |
 | `Nuntiare.runOwned(job, a, b, c)` | Runs `job(a, b, c)` on the module's own thread and returns its first result (a job may return nothing), so the connections and timers it makes are not tied to the caller's script. `job` must not yield. |
@@ -152,6 +153,17 @@ It does the following:
 - Minifies with Darklua and builds both models with Argon.
 - Checks the models module by module against the source.
 - Runs every spec again against the minified source.
+
+### Benchmarks
+
+Paired before/after benchmarks (pinned to performance cores on Windows) live in
+`benchmarks/bench.luau`. Architecture details and measured interpreted and
+`--!native` results are recorded in [docs/DESIGN.md](docs/DESIGN.md):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks/pinned.ps1 lune run benchmarks/bench.luau <before> src/init.luau --mode interpreted --rounds 11
+powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks/pinned.ps1 luneblox run benchmarks/bench.luau <before> src/init.luau --mode native --rounds 11
+```
 
 ## Licence
 

@@ -98,7 +98,26 @@ do
 	assert(#warnings == 1 and string.find(warnings[1], "Signal listener error:", 1, true) and string.find(warnings[1], "listener boom", 1, true), `warning: {warnings[1]}`)
 end
 
--- 5. The internals Celer reads keep their names.
+-- 5. Destroy aliases DisconnectAll for cleanup-library interop (Maid/Janitor/Trove/etc.).
+do
+	local Signal = load()
+	local sig = Signal.new()
+	assert(sig.Destroy == sig.DisconnectAll, "Destroy aliases DisconnectAll")
+	local hits = 0
+	local c1 = sig:Connect(function()
+		hits += 1
+	end)
+	local c2 = sig:Once(function()
+		hits += 1
+	end)
+	sig:Destroy()
+	sig:Destroy()
+	assert(not c1.Connected and not c2.Connected, "Destroy disconnects all connections")
+	sig:FireImmediate()
+	assert(hits == 0, "no listeners run after Destroy")
+end
+
+-- 6. The internals Celer reads keep their names.
 do
 	local Signal = load()
 	for _, name in { "_deliver", "_spawn", "_runOwned", "_errorHandler", "_warnFn", "_setFireBehavior" } do
