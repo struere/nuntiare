@@ -1,0 +1,721 @@
+---
+import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
+import { withBase } from '../lib/site.mjs';
+import type { BenchRow, BenchmarksData, QuickStartData } from '../lib/types';
+
+interface Props {
+	data: BenchmarksData;
+	quickstart: QuickStartData;
+}
+
+const { data, quickstart } = Astro.props;
+const releases = `${data.repoUrl}/releases`;
+
+function findRow(id: string): BenchRow {
+	const found = data.rows.find((r) => r.id === id);
+	if (!found) throw new Error(`benchmarks has no ${id} row`);
+	return found;
+}
+
+const fire64 = findRow('fire_64_3arg');
+const defOnce = findRow('deferred_once');
+const fire0 = findRow('fire_0');
+
+const readings = [
+	{
+		label: '64-listener fire',
+		value: `${fire64.nativeAfter.toFixed(2)} ms`,
+		detail: `${fire64.nativeSpeedup.toFixed(1)}× vs v0.1.0`,
+	},
+	{
+		label: 'Deferred Once (5k)',
+		value: `${defOnce.nativeAfter.toFixed(2)} ms`,
+		detail: `${defOnce.nativeSpeedup.toFixed(1)}× vs v0.1.0`,
+	},
+	{
+		label: 'Empty fires (50k)',
+		value: `${fire0.nativeAfter.toFixed(2)} ms`,
+		detail: `${fire0.nativeSpeedup.toFixed(2)}× vs v0.1.0`,
+	},
+];
+
+// 7-field 8-slot Luau DUPTABLE layout of Signal (zero __index fallthrough).
+const layoutSlots = [
+	{ name: '_head', kind: 'node | false', width: 2, framing: true },
+	{ name: '_tail', kind: 'node | false', width: 1, framing: true },
+	{ name: '_singleFn', kind: 'fn?', width: 1, framing: true },
+	{ name: '_seq', kind: 'int', width: 1, framing: false },
+	{ name: '_oneShots', kind: 'int', width: 1, framing: false },
+	{ name: '_firstUnclaimed', kind: 'node | false', width: 1, framing: false },
+	{ name: '_flat', kind: 'array | false', width: 1, framing: false },
+];
+const totalUnits = layoutSlots.reduce((sum, s) => sum + s.width, 0);
+
+const SNAPSHOT_IDS = [
+	'fire_0',
+	'fire_8_3arg',
+	'fire_64_3arg',
+	'fire_nested_3',
+	'churn_1',
+	'once_imm',
+	'deferred_64',
+];
+
+const TICKS = 5;
+
+const largest = Math.max(
+	...SNAPSHOT_IDS.flatMap((id) => {
+		const r = findRow(id);
+		return [r.nativeBefore, r.nativeAfter, r.interpBefore, r.interpAfter];
+	})
+);
+const step = [1, 2, 5, 6, 10, 15, 20].find((s) => s * TICKS >= largest) ?? Math.ceil(largest / TICKS);
+const scale = step * TICKS;
+const ticks = Array.from({ length: TICKS + 1 }, (_, i) => i * step);
+
+type SnapshotCell = [afterMs: number, beforeMs: number, speedup: number];
+const payload = {
+	scale,
+	modes: {
+		native: Object.fromEntries(
+			SNAPSHOT_IDS.map((id) => {
+				const r = findRow(id);
+				return [id, [r.nativeAfter, r.nativeBefore, r.nativeSpeedup] as SnapshotCell];
+			})
+		),
+		interpreted: Object.fromEntries(
+			SNAPSHOT_IDS.map((id) => {
+				const r = findRow(id);
+				return [id, [r.interpAfter, r.interpBefore, r.interpSpeedup] as SnapshotCell];
+			})
+		),
+	},
+};
+const share = (ms: number) => `--w:${((ms / scale) * 100).toFixed(2)}%`;
+
+const guides = [
+	{ href: withBase('/getting-started/'), title: 'Getting started', text: 'Install Nuntiare, create typed signals, and handle engine events.' },
+	{ href: withBase('/api/'), title: 'API & behaviour', text: 'Every method, dispatch rule, threading guarantee, and runOwned.' },
+	{ href: withBase('/benchmarks/'), title: 'Benchmarks', text: 'Interactive 25-workload timings in @native and Interpreted Luau.' },
+	{ href: withBase('/design/'), title: 'Design', text: '7-field false-sentinel layout, shared-thread flat-array dispatch, and worker pooling.' },
+	{ href: withBase('/changelog/'), title: 'Changelog', text: 'What changed in each release.' },
+];
+---
+
+<div class="home" data-home-landing>
+	<section class="hero-grid not-content" aria-label="Introduction">
+		<div class="intro">
+			<a class="release" href={releases}>Release v{data.version}</a>
+			<p class="name" aria-hidden="true">Nuntiare</p>
+			<p class="summary">
+				Nuntiare is a Roblox signal library that matches engine <code>RBXScriptSignal</code> and
+				<code>BindableEvent</code> timing while passing tables by reference with zero copying.
+			</p>
+			<div class="actions">
+				<a class="action primary" href={withBase('/getting-started/')}>Get started</a>
+				<a class="action" href={withBase('/benchmarks/')}>Explore benchmarks</a>
+				<a class="action plain" href={withBase('/api/')}>API reference</a>
+			</div>
+			<dl class="readings">
+				{
+					readings.map((r) => (
+						<div>
+							<dt>{r.label}</dt>
+							<dd>
+								<strong>{r.value}</strong>
+								<span>{r.detail}</span>
+							</dd>
+						</div>
+					))
+				}
+			</dl>
+			<p class="conditions">
+				Median of {data.rounds} P-core pinned rounds under <code>@native</code> Luau.
+			</p>
+		</div>
+
+		<div class="start">
+			<Tabs>
+				{
+					quickstart.tabs.map((tab) => (
+						<TabItem label={tab.label}>
+							<Code lang="luau" title={tab.title} code={tab.code} />
+						</TabItem>
+					))
+				}
+			</Tabs>
+			{quickstart.lead && <p class="lead">{quickstart.lead}</p>}
+		</div>
+
+		<figure class="layout">
+			<figcaption>
+				Every <code>Nuntiare.new()</code> allocates one 7-field Luau <code>DUPTABLE</code> (7/8 load factor in
+				an 8-slot hash table) using <code>false</code> sentinels for zero <code>__index</code> fallthrough.
+				Multi-listener signals lazily pack a flat array for single-thread batch dispatch.
+			</figcaption>
+			<ol style={`--units:${totalUnits}`}>
+				{
+					layoutSlots.map((slot) => (
+						<li class:list={[{ framing: slot.framing }]} style={`--n:${slot.width}`}>
+							<span class="cells" aria-hidden="true">
+								{Array.from({ length: slot.width }, () => (
+									<i />
+								))}
+							</span>
+							<span class="field"><code>{slot.name}</code></span>
+							<span class="type">{slot.kind}</span>
+						</li>
+					))
+				}
+			</ol>
+		</figure>
+	</section>
+
+	<section class="rail not-content" aria-labelledby="home-capabilities">
+		<div class="rail-head">
+			<h2 id="home-capabilities">Why Nuntiare</h2>
+		</div>
+		<div class="capabilities">
+			<div>
+				<h3>Exact engine timing</h3>
+				<p>
+					<code>Fire</code> probes a real <code>BindableEvent</code> once and self-patches to match the
+					place's <code>SignalBehavior</code> (<code>Immediate</code> or <code>Deferred</code>), while
+					<code>FireImmediate</code> forwards engine events without double-deferring.
+				</p>
+			</div>
+			<div>
+				<h3>Isolated threads &amp; batch dispatch</h3>
+				<p>
+					Every listener runs with full error isolation and yielding independence, while synchronous
+					multi-listener signals share a pooled worker coroutine and cached flat array (up to
+					<strong>21.4×</strong> faster at 64 listeners).
+				</p>
+			</div>
+			<div>
+				<h3>Module-owned thread lifetimes</h3>
+				<p>
+					Listener threads and <code>Nuntiare.runOwned</code> jobs run on self-healing module-owned
+					coroutines so library connections and timers outlive whichever script required the module first.
+				</p>
+			</div>
+			<div>
+				<h3>Strict types &amp; zero retention</h3>
+				<p>
+					<code>Nuntiare.Signal&lt;T...&gt;</code> checks every <code>Fire</code> and listener signature in
+					<code>luau-lsp</code>, and disconnected callbacks, payloads, and idle workers retain zero user
+					references.
+				</p>
+			</div>
+		</div>
+	</section>
+
+	<section class="rail not-content" aria-labelledby="home-frame" data-home-bench data-mode="native">
+		<div class="rail-head cx">
+			<h2 id="home-frame">Current vs v0.1.0</h2>
+			<p>
+				Paired P-core benchmarks across 25 workloads. Shorter is better, and both Luau modes share one scale.
+			</p>
+			<div class="cx-control">
+				<span class="cx-control-label" id="home-mode-label">Luau mode</span>
+				<div class="cx-seg" role="group" aria-labelledby="home-mode-label">
+					<button type="button" data-set-mode="native" aria-pressed="true">@native (server)</button>
+					<button type="button" data-set-mode="interpreted" aria-pressed="false">Interpreted (client)</button>
+				</div>
+			</div>
+			<div class="cx-legend">
+				<span><i class="cx-c1"></i>Current Nuntiare</span>
+				<span><i class="cx-compare"></i>v0.1.0 baseline</span>
+			</div>
+			<p><a href={withBase('/benchmarks/')}>Explore all 25 workloads</a></p>
+			<p class="sr-only" role="status" data-home-status></p>
+		</div>
+		<div class="snapshot cx">
+			<figure>
+				<figcaption class="cx-title">Core workloads (milliseconds, lower is better)</figcaption>
+				<div class="cx-rows">
+					<div class="cx-row column-names" aria-hidden="true">
+						<span></span><span></span><span class="cx-value">Current</span><span class="cx-value">v0.1.0</span>
+					</div>
+					{
+						SNAPSHOT_IDS.map((id) => {
+							const r = findRow(id);
+							return (
+								<div class="cx-row" data-key={id}>
+									<span class="cx-name">{r.label}</span>
+									<span class="cx-track dual">
+										<span class="cx-fill cx-c1" data-p style={share(r.nativeAfter)} />
+										<span class="cx-fill cx-compare" data-r style={share(r.nativeBefore)} />
+									</span>
+									<span class="cx-value">
+										<span data-pms>{r.nativeAfter.toFixed(2)}</span> ms
+									</span>
+									<span class="cx-value rival-col">
+										<span data-rms>{r.nativeBefore.toFixed(2)}</span> ms
+										<small data-rname>{r.nativeSpeedup.toFixed(2)}× faster</small>
+									</span>
+								</div>
+							);
+						})
+					}
+				</div>
+				<div class="cx-axis" aria-hidden="true">
+					<span>{ticks.map((t) => <span>{t}</span>)}</span>
+				</div>
+			</figure>
+		</div>
+		<script is:inline type="application/json" data-payload set:html={JSON.stringify(payload).replace(/</g, '\\u003c')} />
+	</section>
+
+	{
+		Astro.slots.has('whats-new') && (
+			<section class="rail" aria-labelledby="home-new">
+				<div class="rail-head not-content">
+					<h2 id="home-new">Latest changes</h2>
+					<p>
+						<a href={withBase('/changelog/')}>Read the full changelog</a>
+					</p>
+				</div>
+				<div class="whats-new">
+					<slot name="whats-new" />
+				</div>
+			</section>
+		)
+	}
+
+	<section class="rail not-content" aria-labelledby="home-guides">
+		<div class="rail-head">
+			<h2 id="home-guides">Guides and reference</h2>
+		</div>
+		<ul class="guides">
+			{
+				guides.map((g) => (
+					<li>
+						<a href={g.href}>{g.title}</a>
+						<span>{g.text}</span>
+					</li>
+				))
+			}
+		</ul>
+	</section>
+</div>
+
+<script>
+	for (const root of document.querySelectorAll<HTMLElement>('[data-home-bench]')) {
+		const raw = root.querySelector<HTMLScriptElement>('script[data-payload]')?.textContent;
+		if (!raw) continue;
+		const payload = JSON.parse(raw) as {
+			scale: number;
+			modes: Record<string, Record<string, [number, number, number]>>;
+		};
+		const status = root.querySelector<HTMLElement>('[data-home-status]');
+		const buttons = [...root.querySelectorAll<HTMLButtonElement>('[data-set-mode]')];
+		const rows = [...root.querySelectorAll<HTMLElement>('[data-key]')];
+
+		const apply = (mode: string) => {
+			root.dataset.mode = mode;
+			for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.setMode === mode));
+			const cells = payload.modes[mode];
+			if (!cells) return;
+			for (const row of rows) {
+				const key = row.dataset.key!;
+				const entry = cells[key];
+				if (!entry) continue;
+				const [afterMs, beforeMs, speedup] = entry;
+				row.querySelector<HTMLElement>('[data-p]')?.style.setProperty('--w', `${((afterMs / payload.scale) * 100).toFixed(2)}%`);
+				row.querySelector<HTMLElement>('[data-r]')?.style.setProperty('--w', `${((beforeMs / payload.scale) * 100).toFixed(2)}%`);
+				const pEl = row.querySelector<HTMLElement>('[data-pms]');
+				const rEl = row.querySelector<HTMLElement>('[data-rms]');
+				const nEl = row.querySelector<HTMLElement>('[data-rname]');
+				if (pEl) pEl.textContent = afterMs.toFixed(2);
+				if (rEl) rEl.textContent = beforeMs.toFixed(2);
+				if (nEl) nEl.textContent = `${speedup.toFixed(2)}× faster`;
+			}
+			if (status) status.textContent = `Showing ${mode === 'native' ? '@native' : 'Interpreted'} timings.`;
+		};
+
+		for (const b of buttons) {
+			b.addEventListener('click', () => apply(b.dataset.setMode!));
+		}
+	}
+</script>
+
+<style>
+	.home {
+		color: var(--iterum-body);
+	}
+	.home :is(p, dl, dd, ol, ul, figure, h2, h3) {
+		margin: 0;
+	}
+	.home :is(section.not-content, .rail-head) a:not(.action, .release) {
+		color: var(--sl-color-text-accent);
+		text-decoration-thickness: 1px;
+		text-underline-offset: 0.2em;
+	}
+	.home :is(section.not-content, .rail-head) a:not(.action, .release):hover {
+		color: var(--iterum-ink);
+	}
+	.home section.not-content :not(pre) > code {
+		font-size: 0.9em;
+		overflow-wrap: anywhere;
+	}
+	.hero-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+		gap: clamp(2.5rem, 4vw, 3.5rem) clamp(2rem, 4.5vw, 4.5rem);
+		padding-block: clamp(2.25rem, 5vw, 4rem) clamp(2.5rem, 5vw, 4rem);
+	}
+	.intro {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.release {
+		border: 1px solid var(--iterum-border);
+		border-radius: var(--iterum-radius);
+		background: var(--iterum-surface);
+		color: var(--iterum-ink);
+		padding: 0.1875rem 0.625rem;
+		font-size: var(--sl-text-xs);
+		font-weight: 500;
+		text-decoration: none;
+	}
+	.release:hover {
+		border-color: var(--iterum-cobalt);
+	}
+	.name {
+		color: var(--iterum-ink);
+		font-size: clamp(2.4rem, 4.4vw, 3.6rem);
+		font-weight: 700;
+		letter-spacing: -0.035em;
+		line-height: 1;
+		margin-top: 1.5rem !important;
+	}
+	.summary {
+		font-size: var(--sl-text-lg);
+		line-height: 1.55;
+		margin-top: 1rem !important;
+		max-width: 27em;
+		text-wrap: pretty;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem;
+		margin-top: 1.75rem;
+	}
+	.action {
+		border: 1px solid var(--iterum-border-strong);
+		border-radius: var(--iterum-radius);
+		color: var(--iterum-ink);
+		padding: 0.5625rem 1rem;
+		font-size: 0.9375rem;
+		font-weight: 500;
+		line-height: 1.3;
+		text-decoration: none;
+	}
+	.action:hover {
+		border-color: var(--iterum-cobalt);
+		color: var(--iterum-cobalt);
+	}
+	.action.primary {
+		border-color: var(--iterum-cobalt);
+		background: var(--iterum-cobalt);
+		color: var(--iterum-on-cobalt);
+	}
+	.action.primary:hover {
+		border-color: var(--iterum-cobalt-hover);
+		background: var(--iterum-cobalt-hover);
+		color: var(--iterum-on-cobalt);
+	}
+	.action.plain {
+		border-color: transparent;
+		padding-inline: 0.5rem;
+	}
+	.action.plain:hover {
+		text-decoration: underline;
+	}
+	.readings {
+		display: grid;
+		grid-template-columns: repeat(3, auto);
+		justify-content: space-between;
+		gap: 0.75rem 1.25rem;
+		width: 100%;
+		margin-top: auto !important;
+		padding-top: 2.25rem;
+	}
+	.readings > div + div {
+		border-inline-start: 1px solid var(--iterum-border);
+		padding-inline-start: 1.25rem;
+	}
+	.readings dt,
+	.readings dd span {
+		color: var(--iterum-muted);
+		font-size: var(--sl-text-xs);
+		line-height: 1.5;
+	}
+	.readings dd strong {
+		display: block;
+		color: var(--iterum-ink);
+		font-size: 1.3125rem;
+		font-weight: 600;
+		letter-spacing: -0.01em;
+		line-height: 1.4;
+		white-space: nowrap;
+	}
+	.conditions {
+		color: var(--iterum-muted);
+		font-size: var(--sl-text-xs);
+		margin-top: 0.75rem !important;
+	}
+	.start {
+		min-width: 0;
+	}
+	.start :global([role='tabpanel'] pre) {
+		min-height: 14rem;
+	}
+	.lead {
+		color: var(--iterum-muted);
+		font-size: var(--sl-text-sm);
+		margin-top: 0.75rem !important;
+		max-width: 42rem;
+	}
+	.layout {
+		grid-column: 1 / -1;
+	}
+	.layout figcaption {
+		font-size: var(--sl-text-sm);
+		margin-bottom: 0.875rem;
+	}
+	.layout ol {
+		display: grid;
+		grid-template-columns: repeat(var(--units), minmax(0, 1fr));
+		list-style: none;
+		padding: 0;
+	}
+	.layout li {
+		grid-column: span var(--n);
+		display: grid;
+		grid-template-rows: auto auto auto;
+		font-size: var(--sl-text-xs);
+		line-height: 1.4;
+		min-width: 0;
+		--mark: var(--iterum-cobalt);
+		--wash: var(--iterum-cobalt-wash);
+	}
+	.layout li.framing {
+		--mark: var(--iterum-teal);
+		--wash: var(--iterum-teal-wash);
+	}
+	.cells {
+		display: grid;
+		grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+		height: 2.25rem;
+		border-inline-start: 2px solid var(--mark);
+		background: var(--wash);
+		margin-bottom: 0.4375rem;
+	}
+	.cells i + i {
+		border-inline-start: 1px solid var(--iterum-ground);
+	}
+	.field {
+		color: var(--iterum-ink);
+		font-weight: 500;
+	}
+	.type {
+		color: var(--iterum-muted);
+	}
+	.rail {
+		display: grid;
+		grid-template-columns: minmax(0, 3fr) minmax(0, 9fr);
+		gap: 2rem clamp(2rem, 4.5vw, 4.5rem);
+		border-top: 1px solid var(--iterum-border);
+		padding-block: clamp(2.5rem, 5vw, 4rem);
+	}
+	.rail-head {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 1rem;
+		font-size: var(--sl-text-sm);
+		line-height: 1.55;
+	}
+	.rail-head h2 {
+		color: var(--iterum-ink);
+		font-size: 1.5rem;
+		font-weight: 600;
+		letter-spacing: -0.018em;
+		line-height: 1.2;
+		text-wrap: balance;
+	}
+	.capabilities {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.capabilities > div {
+		padding: 1.75rem;
+	}
+	.capabilities > div:nth-child(odd) {
+		border-inline-end: 1px solid var(--iterum-border);
+		padding-inline-start: 0;
+	}
+	.capabilities > div:nth-child(even) {
+		padding-inline-end: 0;
+	}
+	.capabilities > div:nth-child(-n + 2) {
+		border-bottom: 1px solid var(--iterum-border);
+		padding-top: 0;
+	}
+	.capabilities > div:nth-child(n + 3) {
+		padding-bottom: 0;
+	}
+	.capabilities h3 {
+		color: var(--iterum-ink);
+		font-size: 1.0625rem;
+		font-weight: 600;
+		line-height: 1.35;
+		margin-bottom: 0.5rem;
+	}
+	.capabilities p {
+		font-size: 0.9375rem;
+		line-height: 1.6;
+		max-width: 34rem;
+		text-wrap: pretty;
+	}
+	.rail-head.cx {
+		container-type: normal;
+	}
+	.snapshot {
+		display: grid;
+		gap: 2rem;
+	}
+	.snapshot figcaption {
+		margin-bottom: 0.5rem;
+	}
+	.snapshot .cx-row,
+	.snapshot .cx-axis {
+		--cx-label: 12.5rem;
+		grid-template-columns: var(--cx-label) minmax(0, 1fr) 4.75rem 6.5rem;
+		padding-inline: 0;
+	}
+	.snapshot .cx-row:not(.column-names) {
+		padding-block: 0.25rem;
+	}
+	.snapshot .cx-track.dual {
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
+		gap: 3px;
+	}
+	.snapshot .cx-track.dual .cx-fill {
+		height: 0.5rem;
+		border-radius: 0 2px 2px 0;
+	}
+	.rival-col {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		line-height: 1.2;
+	}
+	.rival-col small {
+		color: var(--iterum-muted);
+		font-size: var(--sl-text-2xs);
+		font-weight: 400;
+	}
+	.snapshot .column-names {
+		min-height: 1.5rem;
+	}
+	.column-names .cx-value {
+		color: var(--iterum-muted);
+		font-size: var(--sl-text-xs);
+		font-weight: 400;
+	}
+	.whats-new {
+		max-width: 72ch;
+		min-width: 0;
+		margin-top: 0;
+		font-size: 0.9375rem;
+	}
+	.whats-new :global(:is(h2, h3, h4)) {
+		font-size: 1.0625rem;
+	}
+	.whats-new :global(:not(pre) > code) {
+		background: transparent;
+		padding: 0;
+		color: var(--iterum-ink);
+	}
+	.whats-new :global(:is(ul, ol)) {
+		padding-inline-start: 1.125rem;
+	}
+	.home .guides {
+		list-style: none;
+		padding: 0;
+	}
+	.guides li {
+		display: grid;
+		grid-template-columns: minmax(0, 13rem) minmax(0, 1fr);
+		gap: 0.125rem 1.5rem;
+		border-bottom: 1px solid var(--iterum-border);
+		padding-block: 0.75rem;
+		font-size: 0.9375rem;
+	}
+	.guides li:first-child {
+		padding-top: 0;
+	}
+	.guides li:last-child {
+		border-bottom: 0;
+	}
+	.guides a {
+		font-weight: 500;
+	}
+	@media (max-width: 60rem) {
+		.hero-grid,
+		.rail {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.readings {
+			justify-content: start;
+		}
+		.start :global([role='tabpanel'] pre) {
+			min-height: 0;
+		}
+	}
+	@media (max-width: 52rem) {
+		.layout ol {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 3px;
+		}
+		.layout li {
+			grid-column: auto;
+			grid-template-rows: none;
+			grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+			align-items: center;
+			gap: 0.75rem;
+		}
+		.cells {
+			grid-template-columns: repeat(var(--n), 1.375rem);
+			justify-content: start;
+			justify-self: start;
+			height: 1.375rem;
+			margin: 0;
+		}
+	}
+	@media (max-width: 40rem) {
+		.capabilities {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.capabilities > div:nth-child(n) {
+			border-inline-end: 0;
+			border-bottom: 1px solid var(--iterum-border);
+			padding: 1.25rem 0;
+		}
+		.capabilities > div:last-child {
+			border-bottom: 0;
+			padding-bottom: 0;
+		}
+		.guides li {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+</style>

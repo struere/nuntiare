@@ -21,5 +21,5 @@ It exits 0 on success, 1 when a fixture does not match, and 2 when it could not
 run. `lune run tools/verify.luau`, the release check CI runs, includes it.
 
 When updating luau-lsp, change the version in `rokit.toml` and
-`.gitlab-ci.yml`, the definitions hash in `tools/typecheck.luau` and the archive
-hash in `.gitlab-ci.yml`.
+`.github/workflows/ci.yml`, the definitions hash in `tools/typecheck.luau` and the archive
+hash in `.github/workflows/ci.yml`.

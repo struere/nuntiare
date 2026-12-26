@@ -7,11 +7,11 @@
 - Connecting or disconnecting during a fire follows the same rules as the
   engine's signals.
 
-It is the signal inside [Celer](https://gitlab.com/adiont/iterum/celer) and
+It is the signal inside [Celer](https://github.com/struere/celer) and
 [Indicare](https://gitlab.com/adiont/iterum/indicare), published on its own so
 other libraries can share it.
 
-Release: [v0.1.0](https://gitlab.com/adiont/iterum/nuntiare/-/releases/v0.1.0)
+Release: [v0.1.0](https://github.com/struere/nuntiare/releases/tag/v0.1.0) · [Docs & benchmarks](https://struere.github.io/nuntiare/)
 
 ```lua
 local Nuntiare = require(ReplicatedStorage.Nuntiare)
@@ -44,7 +44,7 @@ connection:Disconnect()
 ## Install
 
 Download one of these from
-[GitLab Releases](https://gitlab.com/adiont/iterum/nuntiare/-/releases):
+[GitHub Releases](https://github.com/struere/nuntiare/releases):
 - `Nuntiare.rbxm`: minified, with `--!native` and the Luau types kept.
 - `Nuntiare-source.rbxm`: readable source.
 

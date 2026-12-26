@@ -11,6 +11,17 @@
 # Wally
 /Packages/
 /wally.lock
+/public/
+
+# Documentation site (Astro Starlight)
+/tools/site/node_modules/
+/tools/site/.astro/
+/tools/site/dist/
+/tools/site/src/content/docs/
+/tools/site/src/content/fragments/
+/tools/site/src/data/benchmarks.json
+/tools/site/src/data/quickstart.json
+/tools/site/public/data/
 
 # Python
 __pycache__/

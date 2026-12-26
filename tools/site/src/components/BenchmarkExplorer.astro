@@ -1,0 +1,248 @@
+---
+import type { BenchmarksData } from '../lib/types';
+
+interface Props {
+	data: BenchmarksData;
+}
+
+const { data } = Astro.props;
+const categories = [
+	{ id: 'immediate', label: 'Immediate fire' },
+	{ id: 'deferred', label: 'Deferred' },
+	{ id: 'lifecycle', label: 'Churn, Once & Wait' },
+	{ id: 'helpers', label: 'Helpers' },
+];
+
+const json = JSON.stringify({ rows: data.rows, categories }).replace(/</g, '\\u003c');
+const initialRows = data.rows.filter((r) => r.category === 'immediate');
+const initialMax = Math.max(0.1, ...initialRows.flatMap((r) => [r.nativeBefore, r.nativeAfter]));
+const TICKS = 5;
+const step = [0.5, 1, 2, 5, 6, 10, 15, 20, 25, 50, 120].find((s) => s * TICKS >= initialMax) ?? Math.ceil(initialMax / TICKS);
+const scale = step * TICKS;
+const ticks = Array.from({ length: TICKS + 1 }, (_, i) => Number((i * step).toFixed(1)));
+const share = (ms: number) => `--w:${((ms / scale) * 100).toFixed(2)}%`;
+---
+
+<div class="cx explorer not-content" data-nuntiare-bench>
+	<div class="cx-frame">
+		<div class="cx-bar-top">
+			<div class="cx-control">
+				<span class="cx-control-label" id="nb-mode-label">Luau mode</span>
+				<div class="cx-seg" role="group" aria-labelledby="nb-mode-label">
+					<button type="button" data-mode="native" aria-pressed="true">@native (server)</button>
+					<button type="button" data-mode="interpreted" aria-pressed="false">Interpreted (client)</button>
+				</div>
+			</div>
+			<div class="cx-control">
+				<label class="cx-control-label" for="nb-cat">Category</label>
+				<select class="cx-select" id="nb-cat" data-cat>
+					{categories.map((c) => <option value={c.id}>{c.label}</option>)}
+				</select>
+			</div>
+		</div>
+
+		<figure class="cx-body">
+			<figcaption class="caption">
+				<span class="cx-title" data-chart-title>Immediate fire — @native (server)</span>
+				<span class="cx-legend">
+					<span><i class="cx-c1"></i>Current Nuntiare</span>
+					<span><i class="cx-rest"></i>v0.1.0 baseline</span>
+				</span>
+			</figcaption>
+			<div class="cx-rows" data-rows>
+				{
+					initialRows.map((r) => (
+						<div class="cx-row">
+							<span class="cx-name">{r.label}</span>
+							<span class="cx-track dual">
+								<span class="cx-fill cx-c1" style={share(r.nativeAfter)} />
+								<span class="cx-fill cx-rest" style={share(r.nativeBefore)} />
+							</span>
+							<span class="cx-value">{r.nativeAfter.toFixed(3)} ms ({r.nativeSpeedup.toFixed(2)}×)</span>
+						</div>
+					))
+				}
+			</div>
+			<div class="cx-axis" aria-hidden="true">
+				<span data-ticks>{ticks.map((t) => <span>{t}</span>)}</span>
+			</div>
+		</figure>
+	</div>
+
+	<div class="cx-frame table-box">
+		<div class="cx-body">
+			<div class="cx-scroll">
+				<table>
+					<caption>All 25 paired workloads — median milliseconds over {data.rounds} P-core pinned rounds (lower is better).</caption>
+					<thead>
+						<tr>
+							<th>Workload</th>
+							<th>Interp v0.1.0</th>
+							<th>Interp Current</th>
+							<th>Interp Speedup</th>
+							<th>Native v0.1.0</th>
+							<th>Native Current</th>
+							<th>Native Speedup</th>
+						</tr>
+					</thead>
+					<tbody>
+						{
+							data.rows.map((r) => (
+								<tr>
+									<th>{r.label}</th>
+									<td>{r.interpBefore.toFixed(3)}</td>
+									<td class="is-current">{r.interpAfter.toFixed(3)}</td>
+									<td class="is-speedup">{r.interpSpeedup.toFixed(2)}×</td>
+									<td>{r.nativeBefore.toFixed(3)}</td>
+									<td class="is-current">{r.nativeAfter.toFixed(3)}</td>
+									<td class="is-speedup">{r.nativeSpeedup.toFixed(2)}×</td>
+								</tr>
+							))
+						}
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+
+	<script is:inline type="application/json" data-payload set:html={json} />
+</div>
+
+<script>
+	for (const root of document.querySelectorAll<HTMLElement>('[data-nuntiare-bench]')) {
+		const raw = root.querySelector<HTMLScriptElement>('script[data-payload]')?.textContent;
+		if (!raw) continue;
+		const data = JSON.parse(raw) as {
+			rows: {
+				id: string;
+				label: string;
+				category: string;
+				interpBefore: number;
+				interpAfter: number;
+				interpSpeedup: number;
+				nativeBefore: number;
+				nativeAfter: number;
+				nativeSpeedup: number;
+			}[];
+			categories: { id: string; label: string }[];
+		};
+
+		let mode = 'native';
+		let cat = 'immediate';
+
+		const modeBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-mode]')];
+		const select = root.querySelector<HTMLSelectElement>('[data-cat]')!;
+		const rowsEl = root.querySelector<HTMLElement>('[data-rows]')!;
+		const ticksEl = root.querySelector<HTMLElement>('[data-ticks]')!;
+		const titleEl = root.querySelector<HTMLElement>('[data-chart-title]')!;
+
+		const TICKS = 5;
+		const MODE_LABEL: Record<string, string> = {
+			native: '@native (server)',
+			interpreted: 'Interpreted (client)',
+		};
+
+		const render = () => {
+			for (const b of modeBtns) b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+			const catMeta = data.categories.find((c) => c.id === cat)!;
+			titleEl.textContent = `${catMeta.label} — ${MODE_LABEL[mode]}`;
+
+			const items = data.rows.filter((r) => r.category === cat);
+			const vals = items.flatMap((r) =>
+				mode === 'native' ? [r.nativeBefore, r.nativeAfter] : [r.interpBefore, r.interpAfter]
+			);
+			const maxMs = Math.max(0.1, ...vals);
+			const step = [0.5, 1, 2, 5, 6, 10, 15, 20, 25, 50, 120].find((s) => s * TICKS >= maxMs) ?? Math.ceil(maxMs / TICKS);
+			const scale = step * TICKS;
+			const ticks = Array.from({ length: TICKS + 1 }, (_, i) => Number((i * step).toFixed(1)));
+
+			rowsEl.innerHTML = '';
+			for (const r of items) {
+				const after = mode === 'native' ? r.nativeAfter : r.interpAfter;
+				const before = mode === 'native' ? r.nativeBefore : r.interpBefore;
+				const speedup = mode === 'native' ? r.nativeSpeedup : r.interpSpeedup;
+
+				const row = document.createElement('div');
+				row.className = 'cx-row';
+
+				const name = document.createElement('span');
+				name.className = 'cx-name';
+				name.textContent = r.label;
+
+				const track = document.createElement('span');
+				track.className = 'cx-track dual';
+
+				const f1 = document.createElement('span');
+				f1.className = 'cx-fill cx-c1';
+				f1.style.setProperty('--w', `${((after / scale) * 100).toFixed(2)}%`);
+
+				const f2 = document.createElement('span');
+				f2.className = 'cx-fill cx-rest';
+				f2.style.setProperty('--w', `${((before / scale) * 100).toFixed(2)}%`);
+				track.append(f1, f2);
+
+				const val = document.createElement('span');
+				val.className = 'cx-value';
+				val.textContent = `${after.toFixed(3)} ms (${speedup.toFixed(2)}×)`;
+
+				row.append(name, track, val);
+				rowsEl.appendChild(row);
+			}
+
+			ticksEl.innerHTML = '';
+			for (const t of ticks) {
+				const s = document.createElement('span');
+				s.textContent = String(t);
+				ticksEl.appendChild(s);
+			}
+		};
+
+		for (const b of modeBtns) {
+			b.addEventListener('click', () => {
+				mode = b.dataset.mode!;
+				render();
+			});
+		}
+		select.addEventListener('change', () => {
+			cat = select.value;
+			render();
+		});
+		render();
+	}
+</script>
+
+<style>
+	.explorer {
+		display: grid;
+		gap: 1.5rem;
+	}
+	.caption {
+		display: grid;
+		gap: 0.25rem;
+		margin-bottom: 0.875rem;
+	}
+	.cx-row,
+	.cx-axis {
+		--cx-label: 14rem;
+		grid-template-columns: var(--cx-label) minmax(0, 1fr) 9.5rem;
+	}
+	.cx-track.dual {
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
+		gap: 3px;
+	}
+	.cx-track.dual .cx-fill {
+		height: 0.5rem;
+		border-radius: 0 2px 2px 0;
+	}
+	.is-current {
+		font-weight: 600;
+		color: var(--iterum-ink);
+		background: var(--iterum-recessed);
+	}
+	.is-speedup {
+		font-weight: 600;
+		color: var(--iterum-cobalt);
+	}
+</style>

@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 -- Nuntiare: a Signal whose listeners each run on their own thread,
--- as an RBXScriptSignal's do. https://gitlab.com/adiont/iterum/nuntiare (MIT)
+-- as an RBXScriptSignal's do. https://github.com/struere/nuntiare (MIT)
 --
 -- Delivery:
 --   * Every `Connect`, `ConnectAsync` and `Once` callback starts on a pooled
