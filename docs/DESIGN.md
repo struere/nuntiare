@@ -2,7 +2,7 @@
 
 Nuntiare is a Roblox-compatible Luau signal library (`src/init.luau`) built to serve
 as the event backbone for [Celer](https://github.com/struere/celer),
-[Indicare](https://gitlab.com/adiont/iterum/indicare), and downstream libraries.
+[Indicare](https://github.com/struere/indicare), and downstream libraries.
 
 Every optimization below preserves strict `RBXScriptSignal` / `BindableEvent`
 semantics: independent yielding per listener, error isolation with tracebacks
