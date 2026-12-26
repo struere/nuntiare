@@ -68,8 +68,8 @@ Dispatching `N` synchronous listeners by spawning `N` separate `coroutine.resume
 ### 3. Bounded Idle Worker Pool, `threadFactory`, and Zero-Retention `runOwned`
 - **Bounded worker pool**: one hot slot (`freeThread`) plus up to `MAX_IDLE_POOL = 7`
   overflow slots (8 idle workers max, ~4–8 KB ceiling). Eliminates repeated
-  coroutine creation/GC during nested fires (`fire_nested_3`: 2.4–2.7×) and
-  recurring yielding bursts (`burst_yield_8`: 2.1–2.2×).
+  coroutine creation/GC during nested fires (`fire_nested_3`: 2.53–2.59×) and
+  recurring yielding bursts (`burst_yield_8`: 2.05–2.13×).
 - **No per-call `coroutine.running()` or `coroutine.status()`**: each worker
   captures `selfThread = coroutine.running()` once on creation. `spawnListener`
   resumes directly without calling `coroutine.status()`; if an idle worker was
@@ -96,9 +96,9 @@ Dispatching `N` synchronous listeners by spawning `N` separate `coroutine.resume
   `deliverSingleWait` with 1 fixed argument instead of 3.
 - **O(1) deferred `reserveOneShots`**: `v0.1.0` walked from `_head` on every
   deferred `Fire` with unclaimed one-shots, causing O(N²) behavior when queuing
-  `Once` + `Fire` pairs (`deferred_once`: 549 ms for 5,000 cycles). Tracking
-  `_firstUnclaimed` turns `reserveOneShots` into O(1) amortized (549 ms → 8.2 ms,
-  **66.9× faster**).
+  `Once` + `Fire` pairs (`deferred_once`: 616 ms for 5,000 cycles). Tracking
+  `_firstUnclaimed` turns `reserveOneShots` into O(1) amortized (616 ms → 9.9 ms,
+  **62.1× faster**).
 - **Private `Wait()` node pooling**: `Wait()` never exposes its node to user
   code, so unreserved `Wait` nodes are allocated without `setmetatable` and
   recycled into `freeWaitNode` strictly after `taskSpawn` returns (never while
@@ -113,34 +113,41 @@ are active. Every workload verifies exact delivery counts and checksums.
 
 | Workload | Interp v0.1.0 (ms) | Interp New (ms) | Interp Speedup | Native v0.1.0 (ms) | Native New (ms) | Native Speedup |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `fire_0` (50k empty fires) | 4.748 | 1.427 | **3.33×** | 2.357 | 0.879 | **2.68×** |
-| `fire_1_0arg` (10k × 1) | 8.914 | 7.288 | **1.22×** | 8.200 | 7.230 | **1.13×** |
-| `fire_1_1arg` (10k × 1) | 9.156 | 7.593 | **1.21×** | 8.333 | 7.420 | **1.12×** |
-| `fire_1_3arg` (10k × 1) | 9.540 | 7.887 | **1.21×** | 8.988 | 8.121 | **1.11×** |
-| `fire_1_6arg` (10k × 1) | 10.472 | 8.751 | **1.20×** | 10.004 | 8.961 | **1.12×** |
-| `fireImm_1_1arg` (10k × 1) | 9.100 | 7.543 | **1.21×** | 8.613 | 7.458 | **1.15×** |
-| `fire_8_0arg` (2k × 8) | 12.703 | 3.356 | **3.79×** | 12.159 | 2.237 | **5.44×** |
-| `fire_8_1arg` (2k × 8) | 12.973 | 3.537 | **3.67×** | 12.620 | 2.296 | **5.50×** |
-| `fire_8_3arg` (2k × 8) | 13.800 | 3.723 | **3.71×** | 13.513 | 2.384 | **5.67×** |
-| `fire_64_1arg` (500 × 64) | 25.538 | 2.962 | **8.62×** | 25.130 | 1.210 | **20.76×** |
-| `fire_64_3arg` (500 × 64) | 27.191 | 3.115 | **8.73×** | 26.889 | 1.255 | **21.42×** |
-| `fire_nested_3` (2k × depth 3) | 13.374 | 5.528 | **2.42×** | 15.589 | 5.698 | **2.74×** |
-| `burst_yield_8` (128 × 8 yields) | 2.743 | 1.319 | **2.08×** | 2.850 | 1.300 | **2.19×** |
-| `burst_yield_32` (32 × 32 yields) | 2.804 | 2.043 | **1.37×** | 2.993 | 2.272 | **1.32×** |
-| `churn_1` (20k Connect+Disconnect) | 11.129 | 7.140 | **1.56×** | 6.102 | 2.742 | **2.23×** |
-| `churn_8` (2.5k × 8 pairs) | 9.841 | 8.437 | **1.17×** | 4.429 | 3.029 | **1.46×** |
-| `once_imm` (10k Once+Fire) | 17.391 | 11.678 | **1.49×** | 14.396 | 9.106 | **1.58×** |
-| `wait_loop` (5k Wait+Fire) | 7.212 | 4.348 | **1.66×** | 4.636 | 2.800 | **1.66×** |
-| `deferred_0` (20k empty) | 1.045 | 0.588 | **1.78×** | 0.625 | 0.346 | **1.81×** |
-| `deferred_1` (5k × 1) | 5.623 | 4.726 | **1.19×** | 4.811 | 4.510 | **1.07×** |
-| `deferred_8` (1k × 8) | 7.030 | 2.188 | **3.21×** | 6.587 | 1.330 | **4.95×** |
-| `deferred_64` (250 × 64) | 12.859 | 1.550 | **8.29×** | 13.497 | 0.732 | **18.43×** |
-| `deferred_once` (5k Once+Fire) | 549.138 | 8.207 | **66.91×** | 105.622 | 5.616 | **18.81×** |
-| `spawn_direct` (10k `_spawn`) | 7.398 | 7.000 | **1.06×** | 8.081 | 7.533 | **1.07×** |
-| `run_owned` (10k `runOwned`) | 8.538 | 6.888 | **1.24×** | 8.689 | 7.304 | **1.19×** |
+| `fire_0` (50k empty fires) | 5.244 | 1.665 | **3.15×** | 2.699 | 1.081 | **2.50×** |
+| `fire_1_0arg` (10k × 1) | 9.718 | 8.337 | **1.17×** | 9.427 | 8.465 | **1.11×** |
+| `fire_1_1arg` (10k × 1) | 11.566 | 10.067 | **1.15×** | 8.590 | 7.587 | **1.13×** |
+| `fire_1_3arg` (10k × 1) | 10.962 | 8.815 | **1.24×** | 10.819 | 9.943 | **1.09×** |
+| `fire_1_6arg` (10k × 1) | 11.969 | 9.826 | **1.22×** | 11.082 | 10.177 | **1.09×** |
+| `fireImm_1_1arg` (10k × 1) | 9.675 | 8.239 | **1.17×** | 9.192 | 8.044 | **1.14×** |
+| `fire_8_0arg` (2k × 8) | 13.333 | 3.552 | **3.75×** | 12.654 | 2.700 | **4.69×** |
+| `fire_8_1arg` (2k × 8) | 14.823 | 3.876 | **3.82×** | 13.455 | 2.942 | **4.57×** |
+| `fire_8_3arg` (2k × 8) | 15.512 | 4.235 | **3.66×** | 14.230 | 2.979 | **4.78×** |
+| `fire_64_1arg` (500 × 64) | 27.408 | 3.198 | **8.57×** | 26.837 | 1.472 | **18.23×** |
+| `fire_64_3arg` (500 × 64) | 30.047 | 3.492 | **8.60×** | 26.823 | 1.382 | **19.41×** |
+| `fire_nested_3` (2k × depth 3) | 15.701 | 6.209 | **2.53×** | 17.683 | 6.826 | **2.59×** |
+| `burst_yield_8` (128 × 8 yields) | 2.691 | 1.315 | **2.05×** | 3.250 | 1.529 | **2.13×** |
+| `burst_yield_32` (32 × 32 yields) | 2.803 | 2.085 | **1.34×** | 3.335 | 2.559 | **1.30×** |
+| `churn_1` (20k Connect+Disconnect) | 11.422 | 7.489 | **1.53×** | 8.344 | 3.463 | **2.41×** |
+| `churn_8` (2.5k × 8 pairs) | 10.641 | 8.527 | **1.25×** | 6.001 | 3.892 | **1.54×** |
+| `once_imm` (10k Once+Fire) | 17.509 | 12.368 | **1.42×** | 16.931 | 10.754 | **1.57×** |
+| `wait_loop` (5k Wait+Fire) | 7.078 | 4.471 | **1.58×** | 5.260 | 3.159 | **1.67×** |
+| `deferred_0` (20k empty) | 1.162 | 0.642 | **1.81×** | 0.764 | 0.454 | **1.68×** |
+| `deferred_1` (5k × 1) | 6.067 | 5.063 | **1.20×** | 5.801 | 5.472 | **1.06×** |
+| `deferred_8` (1k × 8) | 7.387 | 2.281 | **3.24×** | 7.492 | 1.743 | **4.30×** |
+| `deferred_64` (250 × 64) | 14.301 | 1.758 | **8.13×** | 14.664 | 0.804 | **18.25×** |
+| `deferred_once` (5k Once+Fire) | 615.793 | 9.923 | **62.06×** | 104.718 | 6.161 | **17.00×** |
+| `spawn_direct` (10k `_spawn`) | 8.074 | 7.716 | **1.05×** | 7.894 | 7.377 | **1.07×** |
+| `run_owned` (10k `runOwned`) | 10.400 | 8.159 | **1.27×** | 9.112 | 7.776 | **1.17×** |
 
-Darklua-minified `src/init.luau` measured within noise (±0–3%) of unminified
-source across all 25 native workloads.
+On 2026-12-26 (Lune 0.10.4, Luneblox 0.10.13), disconnecting from a
+multi-node list only needs to restore `_singleFn` when one ordinary listener
+remains. Against v0.2.0, `churn_8` went from 8.868 to 8.375 ms interpreted
+and 3.297 to 3.156 ms native. The worker and owner paths are unchanged.
+
+Across 25 paired Darklua comparisons the median absolute difference was
+1.1% interpreted and 2.9% native. Individual rows varied more. With file order
+reversed the largest initial slowdowns (7.2% on interpreted `once_imm`,
+8.4% on native `fireImm_1_1arg`) fell below 0.5%.
 
 ## What We Tried That Failed (Do Not Repeat)
 

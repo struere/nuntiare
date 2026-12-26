@@ -333,11 +333,9 @@ function Connection:Disconnect()
 	if sig._flat then
 		sig._flat = false
 	end
-	local head = sig._head
-	if head and not head._next and head._mode == 0 and head.Connected then
-		sig._singleFn = head._fn
-	else
-		sig._singleFn = nil
+	-- Removing from a multi-node list can only change _singleFn at 2 -> 1.
+	if sig._head == sig._tail and sig._oneShots == 0 then
+		sig._singleFn = sig._head._fn
 	end
 end
 

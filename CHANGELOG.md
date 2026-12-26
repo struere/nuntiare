@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Skip redundant single-listener cache writes on disconnect. Refreshed all 25 paired workloads and checked minified delivery.
+
 ## 0.2.0 (2026-12-25)
 
 - **API:**

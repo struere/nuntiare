@@ -11,6 +11,9 @@ It is the signal inside [Celer](https://github.com/struere/celer) and
 [Indicare](https://github.com/struere/indicare), published on its own so
 other libraries can share it.
 
+See the [25 paired workloads](docs/DESIGN.md) for both runtimes, including
+connection churn and Darklua measurements.
+
 Release: [v0.2.0](https://github.com/struere/nuntiare/releases/tag/v0.2.0) · [Docs & benchmarks](https://struere.github.io/nuntiare/)
 
 ```lua
