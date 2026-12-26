@@ -11,7 +11,7 @@ It is the signal inside [Celer](https://github.com/struere/celer) and
 [Indicare](https://github.com/struere/indicare), published on its own so
 other libraries can share it.
 
-Release: [v0.1.0](https://github.com/struere/nuntiare/releases/tag/v0.1.0) · [Docs & benchmarks](https://struere.github.io/nuntiare/)
+Release: [v0.2.0](https://github.com/struere/nuntiare/releases/tag/v0.2.0) · [Docs & benchmarks](https://struere.github.io/nuntiare/)
 
 ```lua
 local Nuntiare = require(ReplicatedStorage.Nuntiare)

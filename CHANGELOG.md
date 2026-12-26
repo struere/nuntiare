@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-25)
 
 - **API:**
   - Added `Signal:Destroy()` as an alias for `DisconnectAll()` so `Nuntiare.Signal`
