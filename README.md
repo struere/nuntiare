@@ -13,7 +13,7 @@ other libraries can share it.
 
 See the [mode comparison and paired workloads](docs/DESIGN.md) for both runtimes.
 
-Release: [v0.2.0](https://github.com/struere/nuntiare/releases/tag/v0.2.0) · [Docs & benchmarks](https://struere.github.io/nuntiare/)
+Release: [v0.3.0](https://github.com/struere/nuntiare/releases/tag/v0.3.0) · [Docs & benchmarks](https://struere.github.io/nuntiare/)
 
 ```lua
 local Nuntiare = require(ReplicatedStorage.Nuntiare)
@@ -67,8 +67,7 @@ unmodified and check its hash, as Celer does, so that fixes are made here.
 
 ### Choosing a dispatch mode
 
-The optional `Nuntiare.DispatchMode` argument is set at construction. The
-two new modes are available in source builds after v0.2.0.
+The optional `Nuntiare.DispatchMode` argument is set at construction (added in v0.3.0).
 
 ```lua
 local input = Nuntiare.new()           -- Same as Nuntiare.new("Roblox")

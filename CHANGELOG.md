@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-26)
 
 - Add typed `Roblox`, `Queued` and `Snapshot` dispatch modes. Existing
   `Nuntiare.new()` calls retain Roblox timing and cancellation. Both new
