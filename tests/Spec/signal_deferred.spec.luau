@@ -275,5 +275,73 @@ do
 	assert(not conn.Connected, "disconnected")
 end
 
+-- 8. Destroying the firing script drops work queued on its thread. Exercise
+-- all four deferred paths and close the idle scheduler between calls.
+do
+	local caller = coroutine.running()
+	local scheduler: thread? = nil
+	local queue = {}
+	local function defer(fn: any, ...: any)
+		scheduler = coroutine.running()
+		if scheduler ~= caller then
+			table.insert(queue, { fn = fn, args = table.pack(...) })
+		end
+	end
+	local Signal = Loader.new({ task = { spawn = task.spawn, defer = defer } }):require("src/init.luau")
+	Signal._setFireBehavior("Deferred")
+	local log: { string } = {}
+	local function record(...: any)
+		table.insert(log, describe(...))
+	end
+	local function queueFire(sig: any, ...: any)
+		sig:Fire(...)
+		assert(scheduler and scheduler ~= caller, "delivery queued on the firing script")
+		assert(coroutine.close(scheduler :: thread))
+		scheduler = nil
+	end
+	local single, once, wait, mixed = Signal.new(), Signal.new(), Signal.new(), Signal.new()
+	single:Connect(record)
+	once:Once(record)
+	task.spawn(function() record(wait:Wait()) end)
+	mixed:Connect(record)
+	mixed:Once(record)
+	task.spawn(function() record(mixed:Wait()) end)
+	queueFire(single)
+	queueFire(once, 1)
+	queueFire(wait, 2, nil)
+	queueFire(mixed, 3, nil, 4, nil)
+	assert(#queue == 4 and #log == 0, "one deferred item per fire")
+	for _, item in queue do
+		task.spawn(item.fn, table.unpack(item.args, 1, item.args.n))
+	end
+	expectLog(log, "0[] 1[1] 2[2,nil] 4[3,nil,4,nil] 4[3,nil,4,nil] 4[3,nil,4,nil]", "surviving deliveries")
+	assert(not once._head and not wait._head and mixed._singleFn == record, "no stranded reservations")
+end
+
+-- Failed scheduling leaves both single and mixed one-shots available for retry.
+do
+	local refuse = true
+	local function defer(fn: any, ...: any)
+		if refuse then error("queue unavailable") end
+		task.defer(fn, ...)
+	end
+	local Signal = Loader.new({ task = { spawn = task.spawn, defer = defer } }):require("src/init.luau")
+	Signal._setFireBehavior("Deferred")
+	local single, mixed = Signal.new(), Signal.new()
+	local log: { string } = {}
+	local function record(value: string) table.insert(log, value) end
+	local first = single:Once(record)
+	local second = mixed:Once(record)
+	task.spawn(function() record(mixed:Wait()) end)
+	assert(not pcall(single.Fire, single, "lost"))
+	assert(not pcall(mixed.Fire, mixed, "lost"))
+	assert(first.Connected and second.Connected, "scheduling failure consumed a one-shot")
+	refuse = false
+	single:Fire("single")
+	mixed:Fire("mixed")
+	task.wait()
+	expectLog(log, "single mixed mixed", "scheduler recovers after failure")
+end
+
 finished()
 print("signal_deferred.spec: all deferred delivery tests passed")

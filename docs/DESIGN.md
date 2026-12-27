@@ -4,13 +4,89 @@ Nuntiare is a Roblox-compatible Luau signal library (`src/init.luau`) built to s
 as the event backbone for [Celer](https://github.com/struere/celer),
 [Indicare](https://github.com/struere/indicare), and downstream libraries.
 
-Every optimization below preserves strict `RBXScriptSignal` / `BindableEvent`
-semantics: independent yielding per listener, error isolation with tracebacks
-before and after yields, exact argument counts (including interior and trailing
-`nil`s), snapshot dispatch order across mid-fire mutations and nested fires,
-`SignalBehavior`-matched `Fire`, module-owned thread lifetime, and zero
-reference retention for disconnected callbacks, payloads, or idle `runOwned`
-jobs.
+The default Roblox mode follows the place's `SignalBehavior`. Queued and
+Snapshot opt into ordered delivery. All three support independent yielding,
+error isolation and exact argument counts, including trailing nils.
+
+## Dispatch modes
+
+The constructor selects a method table once and constructs the same 7-field
+`DUPTABLE` for all three modes. Active ordered dispatch state and Snapshot's
+active listener reference live in module locals (`firingSig`/`firingQueue`
+for the outermost signal, `firingMap` for deeper cross-signal nesting), so
+neither `Queued` nor `Snapshot` adds fields to the signal table or pays a
+`pcall` wrapper per `Fire`. Pure-array queues (with slot 1 tracking the tail
+and `0` marking overflow) are allocated lazily on reentry, store 0- and 1-arg
+payloads inline without `table.pack`, clear each consumed entry, and recycle
+small buffers. A limit of 10,000 nested fires per outer call bounds even a
+loop that only ever has one queued event.
+
+Queued walks the current connections and immediately honours disconnections.
+Snapshot caches a pre-sized immutable array of callbacks (`table.create`)
+until the next mutation, uses fixed-arity runners (`runCallbacks0`–`N`) for
+function-only deliveries, dispatches a sole trailing listener directly without
+a batch state, and recycles detached batch states through a small bounded pool
+when suspended workers exit. When one-shots are present it captures them and
+removes their nodes before calling any listeners; their targets still run in
+the current delivery. Suspending a direct Snapshot listener at a nested fire
+allows the dispatcher to start its siblings, deliver that queued event and
+then resume the caller. This keeps the Luau call stack bounded. Other signals
+have separate queues.
+
+### Studio server measurements
+
+Run `benchmarks/studio-modes.luau` as a Script beside the Nuntiare ModuleScript
+in a server playtest. Each cell is the median milliseconds for 1,000 outer
+`FireImmediate` calls, with two warmups and 15 measured rounds in rotating
+order. The nested case uses two listeners and three deliveries per outer call.
+Every sample checks the result. Lower values are faster.
+
+| Build | Workload | Roblox | Queued | Snapshot |
+| --- | --- | ---: | ---: | ---: |
+| Darklua | 1 listener | 0.162 | 0.172 | 0.182 |
+| Darklua | 8 listeners | 0.621 | 0.628 | 0.561 |
+| Darklua | 64 listeners | 2.895 | 2.892 | 2.548 |
+| Darklua | Same signal, 3 deliveries | 1.353 | 1.333 | 2.097 |
+
+In Studio verification against the [DevForum community grader](https://devforum.roblox.com/t/signal-certifications-classes-guide/4263792)
+criteria (Scheduler, Speed vs `BindableEvent`, Connected, Snapshot/ReentranceSafety,
+Synchronous, and Order), Snapshot passes all six (Class 3) and Queued passes
+Scheduler, Speed, and Connected (Class 2). Roblox earns Class 0 on a deferred
+Baseplate because the grader's Connect test disconnects before deferred delivery
+and its Wait safety timeout can run before delivery. Those grades depend on the
+grader and place settings.
+
+### Local mode comparison
+
+Use the `--compare-modes` commands in the README. These medians are milliseconds
+per workload, with 15 rotating rounds after two warmups on affinity `0x5555`.
+Roblox runs in Immediate mode. The suite excludes simulated deferral and
+module-level helpers. Workload sizes vary, so compare across each row.
+`same_signal_3` fires recursively, `fire_nested_3` uses three separate signals,
+and `mutate_8` replaces the eighth listener between deliveries.
+
+| Workload | Interpreted Roblox | Queued | Snapshot | Native Roblox | Queued | Snapshot |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `fire_0` | 1.553 | 1.997 | 1.917 | 0.893 | 0.946 | 0.932 |
+| `fire_1_0arg` | 7.809 | 8.014 | 8.216 | 7.411 | 7.353 | 7.641 |
+| `fire_1_1arg` | 8.421 | 8.768 | 9.032 | 7.940 | 7.818 | 7.860 |
+| `fire_1_3arg` | 8.594 | 9.111 | 9.391 | 8.422 | 8.343 | 8.475 |
+| `fire_1_6arg` | 9.475 | 9.903 | 10.112 | 9.666 | 9.639 | 9.563 |
+| `fireImm_1_1arg` | 8.033 | 8.372 | 8.771 | 7.694 | 7.896 | 7.785 |
+| `fire_8_0arg` | 3.462 | 3.584 | 3.296 | 2.219 | 2.297 | 2.114 |
+| `fire_8_1arg` | 3.763 | 3.803 | 3.557 | 2.298 | 2.363 | 2.097 |
+| `fire_8_3arg` | 3.878 | 3.924 | 3.781 | 2.445 | 2.486 | 2.207 |
+| `fire_64_1arg` | 2.817 | 2.840 | 2.319 | 1.158 | 1.212 | 0.965 |
+| `fire_64_3arg` | 3.055 | 3.085 | 2.647 | 1.232 | 1.229 | 0.984 |
+| `fire_nested_3` | 6.020 | 6.608 | 6.766 | 5.251 | 5.559 | 5.607 |
+| `burst_yield_8` | 1.464 | 1.467 | 1.440 | 1.370 | 1.356 | 1.300 |
+| `burst_yield_32` | 2.382 | 2.300 | 2.302 | 2.440 | 2.419 | 2.324 |
+| `churn_1` | 7.878 | 8.123 | 7.882 | 2.765 | 2.915 | 2.836 |
+| `churn_8` | 9.599 | 9.592 | 9.415 | 3.053 | 3.209 | 3.096 |
+| `once_imm` | 12.805 | 12.744 | 13.035 | 9.326 | 9.398 | 9.434 |
+| `wait_loop` | 4.027 | 4.098 | 4.143 | 2.506 | 2.451 | 2.407 |
+| `same_signal_3` | 4.967 | 5.042 | 8.241 | 3.641 | 3.299 | 6.256 |
+| `mutate_8` | 3.121 | 3.192 | 2.914 | 1.763 | 1.702 | 1.545 |
 
 ## Architecture & Key Techniques
 
@@ -64,6 +140,10 @@ Dispatching `N` synchronous listeners by spawning `N` separate `coroutine.resume
     `burst_yield_32`).
 - Signals containing `Once`/`Wait` nodes use the same shared-thread architecture
   through `runList` + pooled `freeListState` (7 fields, 8-slot hash table).
+  Before a regular callback runs, the worker drops its local node reference.
+  A synchronous return reloads the cursor from the dispatch state. On a yield,
+  the dispatcher clears that state so the suspended worker cannot keep the
+  entire list alive through the current connection.
 
 ### 3. Bounded Idle Worker Pool, `threadFactory`, and Zero-Retention `runOwned`
 - **Bounded worker pool**: one hot slot (`freeThread`) plus up to `MAX_IDLE_POOL = 7`
@@ -85,11 +165,20 @@ Dispatching `N` synchronous listeners by spawning `N` separate `coroutine.resume
   - If a buggy `runOwned` job yields or an idle `owner` is cancelled from
     outside, `resetOwner()` replaces `owner` with a fresh module-owned coroutine
     from `threadFactory` instead of permanently falling back to caller threads.
+  - A nested call on the owner runs inline. If the job resumes a different
+    coroutine that calls `runOwned`, a temporary module-owned thread runs that
+    job and keeps its result separate from the busy owner's result.
 
 ### 4. Method-Patched `Signal.Fire`, Single-Node Fast Paths, and O(1) Deferred One-Shots
 - `Signal.Fire` starts as `fireDetect`, observes a `BindableEvent` once, and
   self-patches `Signal.Fire` to `fireImmediate` or `fireDeferred` (updated by
   `_setFireBehavior`), removing per-call behaviour checks.
+- A module-owned coroutine calls `task.defer` once per nonempty delivery.
+  This preserves queue order even when other tasks are scheduled between
+  fires. Destroying the firing script cannot cancel the pending delivery.
+  The scheduler accepts the original arguments through `coroutine.yield()`
+  and holds no payload while idle. A failed enqueue leaves one-shots available
+  for retry, and the next fire replaces a dead scheduler.
 - Single-node fast paths (`not head._next`) bypass batch dispatch and `walk`
   completely for `Connect`, `Once`, and `Wait` in both Immediate and Deferred
   modes. Under Deferred, single-node fires defer `deliverSingle`/`deliverSingleOnce`/
@@ -102,7 +191,9 @@ Dispatching `N` synchronous listeners by spawning `N` separate `coroutine.resume
 - **Private `Wait()` node pooling**: `Wait()` never exposes its node to user
   code, so unreserved `Wait` nodes are allocated without `setmetatable` and
   recycled into `freeWaitNode` strictly after `taskSpawn` returns (never while
-  referenced by a pending deferred delivery).
+  referenced by a pending deferred delivery). A sole immediate waiter already
+  has no neighbours or reservation. Clearing its thread and signal references
+  suffices before reuse. Invalid waits fail before they can register a thread.
 
 ## Benchmark Results (vs `v0.1.0`)
 
@@ -148,6 +239,43 @@ Across 25 paired Darklua comparisons the median absolute difference was
 1.1% interpreted and 2.9% native. Individual rows varied more. With file order
 reversed the largest initial slowdowns (7.2% on interpreted `once_imm`,
 8.4% on native `fireImm_1_1arg`) fell below 0.5%.
+
+### Wait and ownership checks against `0a1be31`
+
+Before the deferred scheduling change, the yieldability check and waiter
+reuse changes reduced the median time for
+5,000 `Wait` + `Fire` cycles from 4.444 to 4.058 ms interpreted and
+2.734 to 2.584 ms native (21 paired rounds, affinity `0x5555`). Reversing
+file order for 61 rounds still favoured the change in both runtimes. Timings
+varied across runs. These measurements apply to `wait_loop` only.
+
+In a Studio server playtest, a Script connected three listeners to one
+`BindableEvent`. It connected one directly, one through `runOwned`, and one
+through a caller-created coroutine resumed inside another `runOwned` job.
+All three received the first fire. After destroying the Script, only the
+ordinary `runOwned` connection received the second fire on the baseline.
+Both `runOwned` connections received it on the updated source and Darklua
+builds. The direct connection stopped in all three runs.
+
+### Deferred delivery after script destruction
+
+Two server Scripts shared the same ModuleScript in Studio. One registered
+single `Connect`, `Once` and `Wait` listeners plus a mixed signal containing
+all three. The other fired each signal in Deferred mode and immediately
+destroyed itself. On `0a1be31` no callback ran and four one-shots remained
+reserved. The updated source and Darklua builds delivered all six calls,
+preserved the four arguments including trailing nil, and left no reservations.
+
+The extra coroutine handoff costs time. In Studio, 31 paired rounds of
+1,000 deferred fires with one listener took a median 1.299 ms on the baseline
+and 1.472 ms with the fix. Reversing module order gave 1.309 and 1.411 ms.
+These times include delivery through the last queued callback. With eight
+listeners, the same two runs went from 2.442 to 2.690 ms and 1.963 to 2.105 ms.
+
+The local benchmark uses a simulated deferred queue. Its 15-round
+`deferred_1` medians for 5,000 fires rose from 5.388 to 9.407 ms interpreted
+and 5.554 to 10.451 ms native. In the same run, `wait_loop` fell from 4.714
+to 4.446 ms interpreted and 3.079 to 2.939 ms native.
 
 ## What We Tried That Failed (Do Not Repeat)
 

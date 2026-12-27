@@ -4,6 +4,8 @@
 -- case, under either interpreted or --!native codegen.
 --
 -- Usage:
+--   lune run benchmarks/bench.luau <before> <after> --dispatch Queued [--mode interpreted|native]
+--   lune run benchmarks/bench.luau src/init.luau --compare-modes [--mode interpreted|native] [--rounds 15]
 --   powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks/pinned.ps1 lune run benchmarks/bench.luau <before> <after> [--mode interpreted|native] [--rounds N] [--match substr]
 --   powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks/pinned.ps1 luneblox run benchmarks/bench.luau <before> <after> [--mode native] [--rounds N]
 
@@ -14,11 +16,13 @@ local task = require("@lune/task")
 
 local args = process.args
 local beforePath = args[1] or "build/before/src/init.luau"
-local afterPath = args[2] or "src/init.luau"
+local compareModes = args[2] == "--compare-modes"
+local afterPath = if compareModes then beforePath else args[2] or "src/init.luau"
 local mode = "interpreted"
 local rounds = 11
 local warmup = 2
 local matchFilter: string? = nil
+local dispatch: string? = nil
 
 do
 	local i = 3
@@ -27,6 +31,10 @@ do
 		if a == "--mode" then
 			i += 1
 			mode = args[i]
+		elseif a == "--dispatch" then
+			i += 1
+			dispatch = args[i]
+			assert(not compareModes and (dispatch == "Queued" or dispatch == "Snapshot"), "expected --dispatch Queued or Snapshot in paired mode")
 		elseif a == "--rounds" then
 			i += 1
 			rounds = assert(tonumber(args[i]), "bad --rounds")
@@ -89,7 +97,7 @@ local function makeDeferredEnv()
 end
 
 local beforeLoader = compileModule(beforePath, isNative)
-local afterLoader = compileModule(afterPath, isNative)
+local afterLoader = if compareModes then beforeLoader else compileModule(afterPath, isNative)
 
 local function instantiate(loader: (any, any, any, any) -> any, deferred: boolean): (any, () -> ())
 	if deferred then
@@ -579,19 +587,94 @@ local function checkNativeActive(): string
 	return "native (codegenEnabled=true)"
 end
 
+if compareModes or dispatch then
+	-- The existing nested case fires three different signals. This one also
+	-- exercises the same-signal queue, with identical delivery counts.
+	table.insert(cases, {
+		name = "same_signal_3",
+		deferred = false,
+		run = function(Signal)
+			local sig = Signal.new()
+			local sum = 0
+			sig:Connect(function(depth: number)
+				if depth < 3 then sig:Fire(depth + 1) end
+			end)
+			sig:Connect(function(depth: number) sum += depth end)
+			for _ = 1, 1000 do sig:Fire(1) end
+			assert(sum == 6000, `sum {sum}`)
+			sig:Destroy()
+		end,
+	})
+	table.insert(cases, {
+		name = "mutate_8",
+		deferred = false,
+		run = function(Signal)
+			local sig = Signal.new()
+			local sum = 0
+			local function add(v: number) sum += v end
+			for _ = 1, 7 do sig:Connect(add) end
+			for i = 1, 1000 do
+				local last = sig:Connect(add)
+				sig:Fire(i)
+				last:Disconnect()
+			end
+			assert(sum == 8 * 500500, `sum {sum}`)
+			sig:Destroy()
+		end,
+	})
+end
+
+if compareModes then
+	local modes = { "Roblox", "Queued", "Snapshot" }
+	print(`Nuntiare modes | {beforePath} | {checkNativeActive()} | rounds={rounds} | pinned={process.env.CELER_PINNED or "no"}`)
+	print("Workload,Roblox (Immediate) ms,Queued ms,Snapshot ms")
+	for _, c in cases do
+		-- Compare identical synchronous work. Deferred simulations and direct
+		-- module helpers don't compare dispatch modes.
+		if c.deferred or c.name == "spawn_direct" or c.name == "run_owned" then continue end
+		if matchFilter and not string.find(c.name, matchFilter, 1, true) then continue end
+		local runs: { () -> () } = {}
+		local times: { { number } } = {}
+		for i, dispatchMode in modes do
+			local mod, drain = instantiate(beforeLoader, false)
+			local factory = { new = function() return mod.new(dispatchMode) end }
+			runs[i] = function() c.run(factory, drain) end
+			times[i] = {}
+			for _ = 1, warmup do runs[i]() end
+		end
+		for round = 1, rounds do
+			for offset = 0, 2 do
+				local i = (round - 1 + offset) % 3 + 1
+				local start = os.clock()
+				runs[i]()
+				times[i][round] = (os.clock() - start) * 1000
+			end
+		end
+		print(string.format("%s,%.3f,%.3f,%.3f", c.name, median(times[1]), median(times[2]), median(times[3])))
+	end
+	return
+end
+
 print(`Nuntiare paired benchmark | mode={checkNativeActive()} | rounds={rounds} | pinned={process.env.CELER_PINNED or "no"}`)
+if dispatch then print(`  dispatch: {dispatch}`) end
 print(`  before: {beforePath}`)
 print(`  after:  {afterPath}`)
 print(string.format("%-16s %10s %10s %10s %10s %10s", "Case", "Before(ms)", "After(ms)", "Change", "Speedup", "Mem B/A KB"))
 print(string.rep("-", 74))
 
 for _, c in cases do
+	if dispatch and (c.deferred or c.name == "spawn_direct" or c.name == "run_owned") then continue end
 	if matchFilter ~= nil and not string.find(string.lower(c.name), string.lower(matchFilter), 1, true) then
 		continue
 	end
 
 	local beforeMod, beforeDrain = instantiate(beforeLoader, c.deferred)
 	local afterMod, afterDrain = instantiate(afterLoader, c.deferred)
+	if dispatch then
+		local newBefore, newAfter = beforeMod.new, afterMod.new
+		beforeMod = { new = function() return newBefore(dispatch) end }
+		afterMod = { new = function() return newAfter(dispatch) end }
+	end
 
 	-- Warmup both
 	for _ = 1, warmup do

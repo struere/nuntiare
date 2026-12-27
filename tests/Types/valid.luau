@@ -5,6 +5,12 @@ local Nuntiare = require(ReplicatedStorage.Nuntiare)
 
 local Changed = Nuntiare.new() :: Nuntiare.Signal<string, number>
 local Pinged = Nuntiare.new() :: Nuntiare.Signal<()>
+local mode: Nuntiare.DispatchMode = "Queued"
+local Queued = Nuntiare.new(mode) :: Nuntiare.Signal<number>
+local Snapshot = Nuntiare.new("Snapshot") :: Nuntiare.Signal<string>
+Queued:Fire(1)
+Snapshot:Fire("first")
+Nuntiare.new("Roblox"):Fire()
 
 local connection: Nuntiare.Connection = Changed:Connect(function(name: string, value: number)
 	print(name, value)

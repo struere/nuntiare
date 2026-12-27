@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Add typed `Roblox`, `Queued` and `Snapshot` dispatch modes. Existing
+  `Nuntiare.new()` calls retain Roblox timing and cancellation. Both new
+  modes drain nested fires in order, and Snapshot preserves current membership.
+- Optimize `Queued` and `Snapshot` dispatch: keep the 7-field `DUPTABLE` layout
+  across all modes, eliminate per-fire `pcall` overhead, use pure-array
+  recycled queues with inline 0/1-arg payloads, add fixed-arity Snapshot
+  runners (`runCallbacks0`–`N`) and bounded state pooling, and pre-size
+  Snapshot caches with `table.create`.
+- Add a rotating three-mode benchmark and regression tests for mutation,
+  nested delivery, waits, worker retention and runaway queues.
+- Keep deferred calls alive when the firing script is destroyed. Reserve
+  `Once` and `Wait` only after scheduling succeeds, so a failed enqueue can be retried.
+- Report waiter errors when running without Roblox's `task.spawn`.
+- Release linked-list cursors when a listener suspends so dropped signals,
+  sibling callbacks and spent one-shot connections can be collected.
+- Reject invalid `Wait()` calls before registration and avoid redundant writes
+  when reusing a private waiter.
+- Keep `runOwned` jobs on module-owned threads when a busy job synchronously
+  resumes another caller. Nested calls return only the first result.
 - Skip redundant single-listener cache writes on disconnect. Refreshed all 25 paired workloads and checked minified delivery.
 
 ## 0.2.0 (2026-12-25)

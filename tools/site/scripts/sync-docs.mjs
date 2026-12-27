@@ -383,7 +383,7 @@ function buildQuickStart(readme) {
 			{ id: 'fire-immediate', label: 'FireImmediate', title: 'bridge.luau', code: exBlocks[0].code },
 			{ id: 'run-owned', label: 'Module-owned threads', title: 'owned.luau', code: exBlocks[1].code },
 		],
-		lead: 'Every listener runs on its own pooled thread, follows the place SignalBehavior, and passes tables by reference without copying.',
+		lead: 'Listeners can yield independently. Fire follows the place’s SignalBehavior and passes tables by reference.',
 	};
 }
 

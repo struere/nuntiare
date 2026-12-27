@@ -6,6 +6,7 @@ local Nuntiare = require(ReplicatedStorage.Nuntiare)
 local Changed = Nuntiare.new() :: Nuntiare.Signal<string, number>
 
 local function wrong()
+	Nuntiare.new("Queue") -- error: unknown dispatch mode
 	Changed:Fire("health", "full") -- error: argument type
 	Changed:FireImmediate(1, 2) -- error: argument type
 	Changed:Connect(function(_name: number, _value: number) end) -- error: listener type

@@ -123,6 +123,45 @@ do
 	assert(not nOk and string.find(tostring(nErr), "nested fail", 1, true), "nested error propagated")
 	assert(Signal.runOwned(function() return coroutine.running() end) == thirdOwner, "owner intact after nested error")
 
+	-- A job can synchronously resume an unrelated caller while the owner is busy.
+	-- That caller still needs module ownership and the no-yield guarantee.
+	local function checkOwnedWait()
+		local sig = Signal.new()
+		local ok, err = pcall(Signal.runOwned, function() sig:Wait() end)
+		assert(not ok and string.find(tostring(err), "runOwned job yielded", 1, true), "owned Wait refused")
+		assert(not sig._head, "owned Wait left a waiter behind")
+	end
+	checkOwnedWait()
+	local other = coroutine.create(function()
+		local callerThread = coroutine.running()
+		local inner = Signal.runOwned(function()
+			return Signal.runOwned(coroutine.running)
+		end)
+		assert(inner ~= callerThread and inner ~= thirdOwner, "reentrant job needs its own owner")
+		checkOwnedWait()
+		local results = table.pack(Signal.runOwned(function(a, b, c) return a + b + c, "extra" end, 1, 2, 3))
+		assert(results.n == 1 and results[1] == 6, "reentrant job returns only the first result")
+		local ok, err = pcall(Signal.runOwned, function() coroutine.yield() end)
+		assert(not ok and string.find(tostring(err), "runOwned job yielded", 1, true), "reentrant yield refused")
+		local marker = {}
+		local success, message = pcall(Signal.runOwned, function() error(marker, 0) end)
+		assert(not success and message == marker, "reentrant error object preserved")
+	end)
+	local value = Signal.runOwned(function()
+		assert(coroutine.resume(other))
+		assert(coroutine.status(other) == "dead", "reentrant caller completed")
+		return 42
+	end)
+	assert(value == 42 and Signal.runOwned(coroutine.running) == thirdOwner, "outer result and owner preserved")
+
+	-- Direct nesting shares the owner. Yielding it invalidates the whole job,
+	-- even if the outer callback wrapped the nested call in pcall.
+	local outerOk, outerErr = pcall(Signal.runOwned, function()
+		pcall(Signal.runOwned, coroutine.yield)
+	end)
+	assert(not outerOk and string.find(tostring(outerErr), "runOwned job yielded", 1, true), "owner yield refused")
+	assert(Signal.runOwned(coroutine.running) ~= thirdOwner, "owner replaced after nested yield")
+
 	-- Zero retention: argument, closure upvalue, and return value are all collected while owner idles.
 	local weak = setmetatable({}, { __mode = "v" }) :: any
 	local function callOwned()
@@ -341,6 +380,72 @@ do
 	gate.releaseAll()
 end
 
+-- A held worker must not keep a dropped signal alive through its list cursor.
+do
+	local Signal = load()
+	local gate = Gate.new()
+	local weak = setmetatable({}, { __mode = "v" }) :: any
+	local function setup()
+		local sig = Signal.new()
+		local marker = {}
+		weak[1], weak[2] = sig, marker
+		sig:Connect(gate.hold)
+		sig:Connect(function() return marker end)
+		weak[3] = sig:Once(gate.hold) -- force the linked-list path
+		sig:FireImmediate()
+	end
+	setup()
+	assert(#gate.held == 2, "both list listeners suspended")
+	assert(Gate.collected(weak), "suspended list listener retained the signal or a sibling")
+	gate.releaseAll()
+end
+
+-- A failed Wait must not leave a registration that can resume a later yield.
+do
+	local Signal = load()
+	local sig = Signal.new()
+	local resumed = false
+	local caller = coroutine.create(function()
+		local ok = pcall(string.gsub, "x", ".", function()
+			return sig:Wait()
+		end)
+		assert(not ok, "Wait inside gsub must fail")
+		coroutine.yield()
+		resumed = true
+	end)
+	assert(coroutine.resume(caller))
+	sig:FireImmediate()
+	assert(not resumed, "failed Wait resumed an unrelated yield")
+	assert(coroutine.resume(caller) and resumed, "caller can still be resumed normally")
+end
+
+-- Without task.spawn, coroutine.resume returns waiter errors to the dispatcher.
+do
+	local warnings = {}
+	local Signal = Loader.new({
+		task = false,
+		warn = function(message: string) table.insert(warnings, message) end,
+	}):require("src/init.luau")
+	local sig = Signal.new()
+	local function arm()
+		local waiter = coroutine.create(function()
+			sig:Wait()
+			error("waiter boom")
+		end)
+		assert(coroutine.resume(waiter))
+	end
+	arm()
+	sig:FireImmediate()
+	arm()
+	local hits = 0
+	sig:Connect(function() hits += 1 end)
+	sig:FireImmediate()
+	assert(hits == 1 and #warnings == 2, "waiter errors must be reported once and not interrupt delivery")
+	for _, message in warnings do
+		assert(string.find(message, "waiter boom", 1, true), "missing waiter error")
+	end
+end
+
 -- 6. Deferred + Immediate interleaving, Wait node recycling safety, and deferred Once queue stress.
 do
 	local Signal, resume = deferredPlace()
@@ -380,6 +485,30 @@ do
 		sig:Fire("second")
 		resume()
 		expectLog(log, "w2:second", "new Waiter wakes on second fire")
+	end
+
+	-- A recycled waiter must forget its reservation even across signals.
+	do
+		local a, b = Signal.new(), Signal.new()
+		local log: { string } = {}
+		local function waitFor(sig: any)
+			task.spawn(function()
+				local value = sig:Wait()
+				table.insert(log, value)
+			end)
+		end
+		waitFor(a)
+		a:Fire("deferred")
+		a:FireImmediate("reserved")
+		resume()
+		waitFor(b)
+		b:FireImmediate("immediate")
+		a:Connect(function(v: string) table.insert(log, "listener-" .. v) end)
+		waitFor(a)
+		a:Fire("mixed")
+		a:Fire("later")
+		resume()
+		expectLog(log, "deferred immediate listener-mixed mixed listener-later", "recycled Wait across delivery modes")
 	end
 
 	-- 6c. Large deferred Once queue with selective disconnects before drain.
