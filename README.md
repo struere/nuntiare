@@ -13,7 +13,7 @@ other libraries can share it.
 
 See the [mode comparison and paired workloads](docs/DESIGN.md) for both runtimes.
 
-Release: [v0.3.0](https://github.com/struere/nuntiare/releases/tag/v0.3.0) · [Docs & benchmarks](https://struere.github.io/nuntiare/)
+Release: [v0.3.1](https://github.com/struere/nuntiare/releases/tag/v0.3.1) · [Docs & benchmarks](https://struere.github.io/nuntiare/)
 
 ```lua
 local Nuntiare = require(ReplicatedStorage.Nuntiare)

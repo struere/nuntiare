@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2026-12-29)
 
 - Report listener validation and deferred enqueue errors at the public call site.
 - Release pending arguments immediately when deferred enqueue fails. One-shot
