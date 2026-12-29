@@ -28,6 +28,15 @@ function Gate.watchdog(): () -> ()
 	end
 end
 
+-- Waits for deferred work: one resumption point, then up to a second more. Under load
+-- Lune can resume a `task.wait()` before a thread deferred earlier.
+function Gate.waitUntil(condition: () -> boolean)
+	local deadline = os.clock() + 1
+	repeat
+		task.wait()
+	until condition() or os.clock() >= deadline
+end
+
 -- A place for listeners to suspend. `hold` records the running thread and
 -- yields; `release` resumes the i-th held thread and fails the spec if the
 -- thread cannot be resumed or the listener raises out of it.

@@ -41,7 +41,7 @@ do
 
 	sig:Fire("y")
 	assert(#log == 2, "Fire under Deferred waits for the resumption point")
-	task.wait()
+	Gate.waitUntil(function() return #log > 2 end)
 	assert(log[3] == "1:y:nil:nil" and #log == 3, `deferred Fire delivered once: {table.concat(log, " ")}`)
 	Signal._setFireBehavior(nil)
 end

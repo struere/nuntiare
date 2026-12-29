@@ -339,7 +339,7 @@ do
 	refuse = false
 	single:Fire("single")
 	mixed:Fire("mixed")
-	task.wait()
+	Gate.waitUntil(function() return #log > 2 end)
 	expectLog(log, "single mixed mixed", "scheduler recovers after failure")
 end
 

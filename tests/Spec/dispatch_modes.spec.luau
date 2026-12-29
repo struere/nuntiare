@@ -21,7 +21,7 @@ do
 		sig:Fire()
 	end
 	expectLog(log, "Queued Snapshot", "only Roblox follows the place")
-	task.wait()
+	Gate.waitUntil(function() return #log > 0 end)
 	expectLog(log, "Roblox", "explicit default defers")
 end
 Signal._setFireBehavior("Immediate")

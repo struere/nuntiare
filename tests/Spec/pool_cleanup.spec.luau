@@ -180,7 +180,7 @@ do
 		sig:Fire(payload)
 	end
 	enqueue()
-	task.wait()
+	Gate.waitUntil(function() return received > 0 end)
 	assert(received == 1, "the scheduler did not recover and deliver exactly once")
 	assert(Gate.collected(weak), "idle scheduler kept an argument after delivery")
 	sig:Destroy()
