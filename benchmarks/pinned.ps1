@@ -1,15 +1,14 @@
 # Runs a command, and everything it starts, on this PC's fastest cores only:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks/pinned.ps1 <program> [arguments]
 #
-# On a CPU with performance and efficiency cores, Windows moves a process that
-# has been busy for a second or two to an efficiency core, where Celer's
-# benchmarks take twice as long. This puts the command in a job that allows one
-# thread of each performance core (of every core, where they are all alike), so
-# nothing inside can leave them, then reads the limit back. It stops rather than
-# run unpinned: a pin that failed without saying so once spoiled a whole study.
+# On a CPU with performance and efficiency cores, Windows moves a process that has been
+# busy for a second or two to an efficiency core, where a benchmark takes about twice as
+# long. This puts the command in a job that allows one thread of each performance core (of
+# every core, where they are all alike), so nothing inside can leave them, then reads the
+# limit back. It stops rather than run unpinned.
 #
-# throughput.luau, paired.luau and startup.luau run themselves through this
-# (lib/pin.luau). Use it directly for a script of your own that starts workers.
+# Sets CELER_PINNED to the mask. Record it with the results. The name is historical; the
+# libraries' benchmarks read it.
 $ErrorActionPreference = 'Stop'
 if ($args.Count -eq 0) { [Console]::Error.WriteLine('usage: pinned.ps1 <program> [arguments]'); exit 2 }
 
@@ -18,7 +17,7 @@ using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-public static class CelerPin {
+public static class CorePin {
 	[DllImport("kernel32", SetLastError = true)] static extern bool GetLogicalProcessorInformationEx(int relation, IntPtr buffer, ref int length);
 	[DllImport("kernel32", SetLastError = true)] static extern IntPtr CreateJobObject(IntPtr attributes, IntPtr name);
 	[DllImport("kernel32", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int kind, ref Limits limits, int length);
@@ -81,7 +80,7 @@ public static class CelerPin {
 '@
 
 try {
-	$env:CELER_PINNED = [CelerPin]::Apply()
+	$env:CELER_PINNED = [CorePin]::Apply()
 } catch {
 	[Console]::Error.WriteLine("pinned.ps1: could not pin: $($_.Exception.GetBaseException().Message)")
 	exit 3

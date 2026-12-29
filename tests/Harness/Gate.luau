@@ -1,5 +1,5 @@
 --!strict
--- Helpers for specs whose listeners yield.
+-- Helpers for specs whose tasks yield or check garbage collection.
 
 local process = require("@lune/process")
 local task = require("@lune/task")
@@ -8,13 +8,13 @@ local Gate = {}
 
 -- Lune exits successfully when a spec's main chunk yields and nothing will
 -- resume it, so a call that blocks when it must not would pass unnoticed. Call
--- this at the top of a spec and the returned function at its end: the pending
--- timer keeps the process alive and fails it.
-function Gate.watchdog(): () -> ()
+-- this at the top of a spec and the returned function at its end: the waiting
+-- thread keeps the process alive and fails it after `seconds`, 15 by default.
+-- It polls because a cancelled timer still holds Lune open to its deadline.
+function Gate.watchdog(seconds: number?): () -> ()
 	local cancelled = false
-	-- Polls, because Lune 0.10.4 stays alive until a cancelled long timer expires.
 	task.spawn(function()
-		local deadline = os.clock() + 5
+		local deadline = os.clock() + (seconds or 15)
 		while not cancelled do
 			if os.clock() >= deadline then
 				print("FAILED: the spec never finished; a call that must not yield did")

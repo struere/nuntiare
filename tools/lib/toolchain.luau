@@ -12,8 +12,13 @@ local Toolchain = {}
 
 -- Simultaneous local and CI checks must have independent staging files.
 function Toolchain.scratch(parent: string): string
-	local path = string.format("%s/%d-%08x-%08x", parent, datetime.now().unixTimestampMillis,
-		math.random(0, 0x7fffffff), math.random(0, 0x7fffffff))
+	local path = string.format(
+		"%s/%d-%08x-%08x",
+		parent,
+		datetime.now().unixTimestampMillis,
+		math.random(0, 0x7fffffff),
+		math.random(0, 0x7fffffff)
+	)
 	fs.writeDir(path)
 	return path
 end
