@@ -277,8 +277,29 @@ The local benchmark uses a simulated deferred queue. Its 15-round
 and 5.554 to 10.451 ms native. In the same run, `wait_loop` fell from 4.714
 to 4.446 ms interpreted and 3.079 to 2.939 ms native.
 
+## Native and lifecycle verification
+
+The gate checks caller locations with `--!optimize 2`. Deferred dispatch
+reports enqueue failures at `Fire`, including the first call that detects a
+deferred place. A failed scheduler coroutine is closed to clear the arguments
+on its error stack before the error reaches the firing code. The next fire
+creates a replacement and can still deliver any unclaimed one-shots.
+
+Weak-value tests keep the module alive while collecting payloads and callbacks
+after worker errors, deferred delivery or enqueue failure, waiter recycling,
+Snapshot batch completion, and ordered queue drain or overflow.
+
+Paired timings against the previous source (three pinned processes per mode)
+showed ties in both modes on the fire, deferred, connect/disconnect and startup
+cases.
+
 ## What We Tried That Failed (Do Not Repeat)
 
+- **Creating the deferred scheduler on first use**: saves only microseconds
+  once per `require` (a tie in native code), and moves thread creation into a
+  caller's `Fire`, where Roblox script ownership cannot be checked from Lune.
+- **A wrapper function around `fireDeferred` to raise its errors in one
+  place**: the extra frame made a fire with no listeners about twice as slow.
 - **`xpcall(coroutine.yield())` to eliminate `runPooled`**: passing
   `coroutine.yield()` directly as a `MULTRET` argument into `xpcall` with
   `coroutine.resume(thread, fn, errorHandler, ...)` was **34% slower** in

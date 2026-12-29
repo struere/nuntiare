@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Report listener validation and deferred enqueue errors at the public call site.
+- Release pending arguments immediately when deferred enqueue fails. One-shot
+  listeners remain available for retry.
+- Verify caller locations and worker, waiter, Snapshot state, and queue reference
+  cleanup on source and minified builds in both interpreted and native Lune.
+- Speed up the specs: the watchdog no longer holds each finished spec open for
+  five seconds under Lune 0.10.4.
+- Measured and rejected: creating the deferred scheduler thread on first use
+  (saves only microseconds once per `require`, a tie in native code).
+
 ## 0.3.0 (2026-12-26)
 
 - Add typed `Roblox`, `Queued` and `Snapshot` dispatch modes. Existing
