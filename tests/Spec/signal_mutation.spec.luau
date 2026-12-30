@@ -279,7 +279,7 @@ do
 	sig:DisconnectAll()
 	for i, conn in conns do
 		assert(not conn.Connected, `connection {i} disconnected`)
-		for _, key in { "_fn", "_signal", "_next", "_prev" } do
+		for _, key in { "_fn", "_signal", "_after", "_before" } do
 			assert(rawget(conn, key) == nil, `connection {i} keeps {key}`)
 		end
 	end

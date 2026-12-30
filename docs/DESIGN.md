@@ -101,14 +101,17 @@ table runs at 100% load factor where key collisions displace hot fields like
 - `Signal` is kept to **7 fields** (7/8 load factor in an 8-slot `DUPTABLE`):
   `_head`, `_tail`, `_singleFn`, `_seq`, `_oneShots`, `_firstUnclaimed`, `_flat`.
 - Private absent-reference fields use `false` instead of `nil` (`_head = false`,
-  `_tail = false`, `_firstUnclaimed = false`, `_flat = false`, and `_prev`/`_next`
+  `_tail = false`, `_firstUnclaimed = false`, `_flat = false`, and `_before`/`_after`
   on connected nodes, plus `_reservedBy = false` on one-shots). Reads hit the
   inline-cached table slot directly with zero `__index` fallback.
 - `_singleFn` remains `nil` when unset to preserve Celer's batch-dispatch contract.
 - `Connection:Disconnect()` and `DisconnectAll()` still clear `_fn`, `_signal`,
-  `_prev`, and `_next` to `nil` so disconnected connections retain nothing.
+  `_before`, and `_after` to `nil` so disconnected connections retain nothing.
 - Measured impact on 200k empty native fires: 8-key `nil` layout `9.38 ms` →
   8-key `false` layout `5.65 ms` → **7-key `false` layout `3.53 ms`** (2.66×).
+
+- `_before` and `_after` are named so that `Disconnect` does not [share a hash slot](https://github.com/struere/discere/blob/main/docs/FINDINGS.md#keep-method-names-out-of-a-crowded-hash-slot)
+  with two fields.
 
 ### 2. Shared-Thread Multi-Listener Batch Dispatch + Cached Contiguous Array
 Dispatching `N` synchronous listeners by spawning `N` separate `coroutine.resume`
@@ -179,7 +182,7 @@ Dispatching `N` synchronous listeners by spawning `N` separate `coroutine.resume
   The scheduler accepts the original arguments through `coroutine.yield()`
   and holds no payload while idle. A failed enqueue leaves one-shots available
   for retry, and the next fire replaces a dead scheduler.
-- Single-node fast paths (`not head._next`) bypass batch dispatch and `walk`
+- Single-node fast paths (`not head._after`) bypass batch dispatch and `walk`
   completely for `Connect`, `Once`, and `Wait` in both Immediate and Deferred
   modes. Under Deferred, single-node fires defer `deliverSingle`/`deliverSingleOnce`/
   `deliverSingleWait` with 1 fixed argument instead of 3.

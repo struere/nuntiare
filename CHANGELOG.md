@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Renamed two private connection fields so that `Disconnect` no longer shares a hash slot with a
+  pair of fields. Connecting and disconnecting is 1.10 to 1.16 times as fast in native code and
+  up to 1.02 times interpreted (Apple M1, Lune 0.11.2, median of 3 processes).
+
 ## 0.3.1 (2026-12-29)
 
 - Report listener validation and deferred enqueue errors at the public call site.
