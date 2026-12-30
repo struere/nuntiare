@@ -2,7 +2,7 @@
 
 All notable changes to Nuntiare are documented here.
 
-## Unreleased
+## 0.3.2 - 29 December 2026
 
 - Renamed two private connection fields so that `Disconnect` no longer shares a hash slot with a
   pair of fields. Connecting and disconnecting is 1.10 to 1.16 times as fast in native code and
