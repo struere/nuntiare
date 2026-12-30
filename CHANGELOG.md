@@ -1,12 +1,14 @@
 # Changelog
 
+All notable changes to Nuntiare are documented here.
+
 ## Unreleased
 
 - Renamed two private connection fields so that `Disconnect` no longer shares a hash slot with a
   pair of fields. Connecting and disconnecting is 1.10 to 1.16 times as fast in native code and
   up to 1.02 times interpreted (Apple M1, Lune 0.11.2, median of 3 processes).
 
-## 0.3.1 (2026-12-29)
+## 0.3.1 - 29 December 2026
 
 - Report listener validation and deferred enqueue errors at the public call site.
 - Release pending arguments immediately when deferred enqueue fails. One-shot
@@ -18,7 +20,7 @@
 - Measured and rejected: creating the deferred scheduler thread on first use
   (saves only microseconds once per `require`, a tie in native code).
 
-## 0.3.0 (2026-12-26)
+## 0.3.0 - 26 December 2026
 
 - Add typed `Roblox`, `Queued` and `Snapshot` dispatch modes. Existing
   `Nuntiare.new()` calls retain Roblox timing and cancellation. Both new
@@ -41,7 +43,7 @@
   resumes another caller. Nested calls return only the first result.
 - Skip redundant single-listener cache writes on disconnect. Refreshed all 25 paired workloads and checked minified delivery.
 
-## 0.2.0 (2026-12-25)
+## 0.2.0 - 25 December 2026
 
 - **API:**
   - Added `Signal:Destroy()` as an alias for `DisconnectAll()` so `Nuntiare.Signal`
@@ -79,7 +81,7 @@
   - Added pinned paired benchmark suite (`benchmarks/bench.luau`,
     `benchmarks/pinned.ps1`) and design notes (`docs/DESIGN.md`).
 
-## 0.1.0 (2026-12-10)
+## 0.1.0 - 10 December 2026
 
 First release, extracted from Celer's working tree on 2026-12-10 (on top of
 Celer `52ecaab`).

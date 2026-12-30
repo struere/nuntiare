@@ -1,4 +1,4 @@
-# Nuntiare Design & Performance Findings
+# Nuntiare design
 
 Nuntiare is a Roblox-compatible Luau signal library (`src/init.luau`) built to serve
 as the event backbone for [Celer](https://github.com/struere/celer),

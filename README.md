@@ -7,13 +7,14 @@ modes. The default follows `RBXScriptSignal` behaviour.
 - Connecting or disconnecting during a fire follows the same rules as the
   engine's signals.
 
-It is the signal inside [Celer](https://github.com/struere/celer) and
+Part of [Struere](https://github.com/struere). It is the signal inside
+[Celer](https://github.com/struere/celer) and
 [Indicare](https://github.com/struere/indicare), published on its own so
 other libraries can share it.
 
 See the [mode comparison and paired workloads](docs/DESIGN.md) for both runtimes.
 
-Release: [v0.3.1](https://github.com/struere/nuntiare/releases/tag/v0.3.1) · [Docs & benchmarks](https://struere.github.io/nuntiare/)
+Release: [v0.3.1](https://github.com/struere/nuntiare/releases/tag/v0.3.1) · [Documentation & benchmarks](https://struere.github.io/nuntiare/)
 
 ```lua
 local Nuntiare = require(ReplicatedStorage.Nuntiare)
@@ -45,20 +46,20 @@ connection:Disconnect()
 
 ## Install
 
-Download one of these from
-[GitHub Releases](https://github.com/struere/nuntiare/releases):
-- `Nuntiare.rbxm`: minified, with `--!native` and the Luau types kept.
-- `Nuntiare-source.rbxm`: readable source.
-
-Put it in `ReplicatedStorage` (or anywhere both sides can require it) under the
-name `Nuntiare`.
-
-Or build from source. The tools are pinned in `rokit.toml`:
+Download `Nuntiare.rbxm` from [the latest release](https://github.com/struere/nuntiare/releases/latest),
+or build it yourself with the tools pinned in `rokit.toml`:
 
 ```sh
 rokit install
 lune run tools/verify.luau   # checks everything, then writes both models to build/
 ```
+
+This produces:
+- `build/Nuntiare.rbxm`: minified, with `--!native` and the Luau types kept.
+- `build/Nuntiare-source.rbxm`: readable source.
+
+Put it in `ReplicatedStorage` (or anywhere both sides can require it) under the
+name `Nuntiare`.
 
 A library that ships Nuntiare inside itself should vendor `src/init.luau`
 unmodified and check its hash, as Celer does, so that fixes are made here.
@@ -184,10 +185,16 @@ Directly nested `runOwned` calls share a thread. A yield inside a nested job
 aborts the entire enclosing job, even if the inner call is wrapped in `pcall`.
 Use `runOwned` only for work that returns without yielding.
 
+## Documentation
+
+- [Behaviour](#behaviour) and [API](#api) above — every mode, delivery rule and member.
+- [docs/DESIGN.md](docs/DESIGN.md) — dispatch modes, data layout, benchmarks and rejected ideas.
+- [CHANGELOG.md](CHANGELOG.md) — release history.
+
 ## Development
 
-The tools are pinned in `rokit.toml` (`rokit install`). The release check is
-the same command CI runs:
+The tools are pinned in `rokit.toml` (`rokit install`). Run the same release
+gate CI runs:
 
 ```sh
 lune run tools/verify.luau
@@ -217,6 +224,17 @@ Paired before/after benchmarks (pinned to performance cores on Windows) live in
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks/pinned.ps1 lune run benchmarks/bench.luau <before> src/init.luau --mode interpreted --rounds 11
 powershell -NoProfile -ExecutionPolicy Bypass -File benchmarks/pinned.ps1 luneblox run benchmarks/bench.luau <before> src/init.luau --mode native --rounds 11
+```
+
+### Documentation site
+
+Built with Astro Starlight from the Markdown docs in this repository:
+
+```sh
+cd tools/site
+npm ci
+npm run dev      # live preview
+npm run build    # sync docs, build, check links
 ```
 
 ## Licence
